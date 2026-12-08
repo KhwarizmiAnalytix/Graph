@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 # Standalone Graph; reusable through add_subdirectory or FetchContent.
 cmake_minimum_required(VERSION 3.22)
 cmake_policy(SET CMP0069 NEW)

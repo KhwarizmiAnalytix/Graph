@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 # Standalone Graph library. Include root is the repository root; public headers live under
 # include/ (e.g. #include "common/graph_export.h", #include "graph_types.h"). Graph always
 # links Parallel (vendored as ThirdParty/Parallel, a plain subdirectory of this workspace —

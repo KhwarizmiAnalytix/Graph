@@ -1,38 +1,22 @@
-/*
- * XSigma: High-Performance Computational Library
- *
- * SPDX-License-Identifier: GPL-3.0-or-later OR Commercial
- *
- * This file is part of XSigma and is licensed under a dual-license model:
- *
- *   - Open-source License (GPLv3):
- *       Free for personal, academic, and research use under the terms of
- *       the GNU General Public License v3.0 or later.
- *
- *   - Commercial License:
- *       A commercial license is required for proprietary, closed-source,
- *       or SaaS usage. Contact us to obtain a commercial agreement.
- *
- * Contact: licensing@xsigma.co.uk
- * Website: https://www.xsigma.co.uk
- */
+// SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 #pragma once
 
 #ifndef GRAPH_PORTABLE_MACROS_INCLUDED_
 #define GRAPH_PORTABLE_MACROS_INCLUDED_
 
-#if defined(_MSC_VER) && _MSC_VER < 1910
-#error GRAPH requires MSVC++ 15.0 (Visual Studio 2017) or newer for C++17 support
+#if defined(_MSC_VER) && _MSC_VER < 1929
+#error GRAPH requires MSVC 19.29 or newer for C++20 support
 #endif
 
 #if !defined(__clang__) && defined(__GNUC__) && \
-    (__GNUC__ < 7 || (__GNUC__ == 7 && __GNUC_MINOR__ < 1))
-#error GRAPH requires GCC 7.1 or newer for C++17 support
+    (__GNUC__ < 10)
+#error GRAPH requires GCC 10 or newer for C++20 support
 #endif
 
-#if defined(__clang__) && (__clang_major__ < 5)
-#error GRAPH requires Clang 5.0 or newer for C++17 support
+#if defined(__clang__) && (__clang_major__ < 11)
+#error GRAPH requires Clang 11 or newer for C++20 support
 #endif
 
 #if defined(_MSC_VER)

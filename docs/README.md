@@ -56,10 +56,9 @@ is `//Library/Graph:Graph`; run from the repository root:
 bazel test --config=release //Library/Graph/Testing/Cxx:GraphCxxTests
 ```
 
-Both builds default Graph to C++20. The Graph source requires at least C++17;
-CMake currently accepts `GRAPH_CXX_STANDARD=11` and `14` even though
-`std::any` and other public facilities require C++17. Prefer the validated
-C++20 configuration. Installed-header packaging has an unresolved defect
+Both builds default Graph to C++20. Graph requires C++20 or newer; CMake
+accepts `GRAPH_CXX_STANDARD=20` or `23`, and the exported target propagates
+that requirement to consumers. Installed-header packaging has an unresolved defect
 described below; the in-tree build does not exercise it.
 
 Graph testing defaults to ON and Graph benchmarks default to OFF. Add the
@@ -263,7 +262,7 @@ intended pricing framework; documented gaps are distinguished from defects.
 | P2 behavior: conservative invalidation | A quote change with an exactly unchanged intermediate output still recomputed the price. | Distinguish validation from output change if strict unchanged-output reuse is required. |
 | P2 packaging defect | [Header installation](../../Library/Graph/CMakeLists.txt#L177) flattens `common/graph_export.h`. A consumer of that reproduced layout failed compilation. | Preserve header directories and test an installed consumer with dependencies. |
 | P2 scale boundary | [CSR packing](../../Library/Graph/graph_builder.cpp#L124) narrows IDs and offsets to 32 bits without checking node/total-edge bounds. | Validate representable sizes before packing; no multi-billion-edge reproduction was attempted. |
-| Build compatibility | CMake accepts C++11/14 despite public C++17 facilities. | Align accepted language modes with supported source. |
+| Build compatibility | Graph requires C++20 or newer. | CMake and the exported target enforce the requirement. |
 
 The current benchmarks exercise small integer DAGs. They do not establish
 large-portfolio throughput, bounded simulation memory, or calibration cost

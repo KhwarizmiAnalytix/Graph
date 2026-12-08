@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 # FindTBB.cmake - Find Intel Threading Building Blocks (TBB) Enhanced TBB finder with support for
 # multiple installation methods Supports: vcpkg, apt, homebrew, Intel oneAPI, manual installations
 

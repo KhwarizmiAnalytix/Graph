@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml/badge.svg)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml)
 [![codecov](https://codecov.io/gh/KhwarizmiAnalytix/Graph/branch/main/graph/badge.svg)](https://codecov.io/gh/KhwarizmiAnalytix/Graph)
-[![License: GPL v3 / Commercial](https://img.shields.io/badge/license-GPL--3.0--or--later%20%2F%20commercial-blue.svg)](LICENSE)
+[![License: noncommercial or commercial](https://img.shields.io/badge/license-noncommercial%20%2F%20commercial-blue.svg)](LICENSE)
 
 Standalone C++20 Graph library extracted from XSigma. Public target: `Graph::Graph`.
 
@@ -53,3 +53,14 @@ Bazel CI uses the same action style and the options listed by
 ```sh
 python Scripts/setup_bazel.py build.test --target //Testing/... --compiler default --test-output errors
 ```
+
+## License
+
+<!-- license:begin (managed by lint-tool license) -->
+Dual licensed:
+
+- **Free for noncommercial use**, including research, study and academic work, under [PolyForm-Noncommercial-1.0.0](LICENSE).
+- **Commercial use requires a commercial licence** from XSigma: <licensing@xsigma.co.uk>.
+
+Third-party material keeps its own licence.
+<!-- license:end -->

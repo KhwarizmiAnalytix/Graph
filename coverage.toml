@@ -16,6 +16,10 @@ coverage_report_dir = "coverage_report"
 # entirely (whole-build-dir capture), which is why CI (gcc) never caught this.
 modules = ["Graph"]
 
+[coverage.gcc]
+# Ignore GCC/gtest end-line inconsistencies and unmatched lcov exclude patterns.
+lcov_ignore_errors = ["mismatch", "negative", "gcov", "inconsistent", "unused"]
+
 [coverage.exclude]
 patterns = [
     "*ThirdParty*",

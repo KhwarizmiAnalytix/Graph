@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 # =============================================================================
 # OpenMP autodetect — copy of ThirdParty/Parallel/bazel/openmp_configure.bzl.
 #
@@ -48,7 +51,7 @@ _LIBOMP_CANDIDATE_PREFIXES = [
 ]
 
 def _try_compile_link(repository_ctx, cxx, copts, linkopts):
-    cmd = [cxx, "-std=c++17"] + copts + ["-c", "probe.cpp", "-o", "probe_openmp.o"]
+    cmd = [cxx, "-std=c++20"] + copts + ["-c", "probe.cpp", "-o", "probe_openmp.o"]
     r = repository_ctx.execute(cmd, quiet = True)
     if r.return_code != 0:
         return False

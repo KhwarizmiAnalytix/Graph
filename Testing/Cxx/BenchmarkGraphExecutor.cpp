@@ -1,8 +1,7 @@
+// SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 /*
- * XSigma: High-Performance Computational Library
- *
- * SPDX-License-Identifier: GPL-3.0-or-later OR Commercial
- *
  * Benchmark suite for the Graph module's executor: measures the per-run
  * overhead of graph_executor (thread-pool reuse, shared results, ready
  * propagation) on graph shapes a realistic caller would build.

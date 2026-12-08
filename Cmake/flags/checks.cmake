@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 # =============================================================================
 # XSigma System
 # Validation and Checks Module
@@ -56,11 +59,11 @@ endif()
 # Compiler Version
 # Validation (Updated for Modern Requirements)
 
-# Updated minimum compiler versions for C++17 support and modern optimizations
-set(TEMP_MIN_GCC_VERSION "7.0")
-set(TEMP_MIN_CLANG_VERSION "5.0")
-set(TEMP_MIN_APPLE_CLANG_VERSION "9.0")
-set(TEMP_MIN_MSVC_VERSION "19.14") # VS 2017 15.7
+# Minimum compiler versions for C++20 support and modern optimizations
+set(TEMP_MIN_GCC_VERSION "10.0")
+set(TEMP_MIN_CLANG_VERSION "11.0")
+set(TEMP_MIN_APPLE_CLANG_VERSION "13.0")
+set(TEMP_MIN_MSVC_VERSION "19.29") # VS 2019 16.11
 set(TEMP_MIN_INTEL_VERSION "18.0")
 
 set(TEMP_COMPILER_ID ${CMAKE_CXX_COMPILER_ID} CACHE INTERNAL "Compiler ID")
@@ -71,7 +74,7 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_GCC_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires GCC ${TEMP_MIN_GCC_VERSION} or later for C++17 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires GCC ${TEMP_MIN_GCC_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_GCC TRUE CACHE INTERNAL "GCC compiler detected")
@@ -83,7 +86,7 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_CLANG_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires Clang ${TEMP_MIN_CLANG_VERSION} or later for C++17 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires Clang ${TEMP_MIN_CLANG_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_CLANG TRUE CACHE INTERNAL "Clang compiler detected")
@@ -95,7 +98,7 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_APPLE_CLANG_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires Apple Clang ${TEMP_MIN_APPLE_CLANG_VERSION} or later for C++17 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires Apple Clang ${TEMP_MIN_APPLE_CLANG_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_APPLE_CLANG TRUE CACHE INTERNAL "Apple Clang compiler detected")
@@ -107,7 +110,7 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_MSVC_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires MSVC ${TEMP_MIN_MSVC_VERSION} or later (Visual Studio 2017 15.7+) for C++17 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires MSVC ${TEMP_MIN_MSVC_VERSION} or later (Visual Studio 2019 16.11+) for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_MSVC TRUE CACHE INTERNAL "MSVC compiler detected")
@@ -119,7 +122,7 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_INTEL_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires Intel C++ ${TEMP_MIN_INTEL_VERSION} or later for C++17 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires Intel C++ ${TEMP_MIN_INTEL_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_INTEL TRUE CACHE INTERNAL "Intel compiler detected")
@@ -168,11 +171,14 @@ endif()
 
 include(CheckCXXSourceCompiles)
 
-# C++17 features validation (cached)
+# C++20 features validation (cached)
+set(_graph_saved_required_flags "${CMAKE_REQUIRED_FLAGS}")
 if(MSVC)
-  set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} /Zc:__cplusplus /std:c++17")
+  set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} /Zc:__cplusplus /std:c++20")
+else()
+  string(APPEND CMAKE_REQUIRED_FLAGS " -std=c++20")
 endif()
-if(NOT DEFINED TEMP_CXX17_FEATURES_VALIDATED)
+if(NOT DEFINED TEMP_CXX20_FEATURES_VALIDATED)
   # Test structured bindings
   check_cxx_source_compiles(
     "
@@ -215,12 +221,28 @@ if(NOT DEFINED TEMP_CXX17_FEATURES_VALIDATED)
     TEMP_HAS_STD_OPTIONAL
   )
 
-  if(NOT TEMP_HAS_STRUCTURED_BINDINGS OR NOT TEMP_HAS_IF_CONSTEXPR OR NOT TEMP_HAS_STD_OPTIONAL)
-    message(WARNING "XSigma: Compiler does not support required C++17 features")
+  check_cxx_source_compiles(
+    "
+        #include <concepts>
+        template <typename T>
+        concept integral_type = std::integral<T>;
+        static_assert(integral_type<int>);
+        int main() {}
+    "
+    TEMP_HAS_STD_CONCEPTS
+  )
+
+  set(CMAKE_REQUIRED_FLAGS "${_graph_saved_required_flags}")
+  unset(_graph_saved_required_flags)
+
+  if(NOT TEMP_HAS_STRUCTURED_BINDINGS OR NOT TEMP_HAS_IF_CONSTEXPR OR NOT TEMP_HAS_STD_OPTIONAL
+     OR NOT TEMP_HAS_STD_CONCEPTS
+  )
+    message(FATAL_ERROR "Graph requires C++20 compiler and standard library features")
   endif()
 
-  set(TEMP_CXX17_FEATURES_VALIDATED TRUE CACHE INTERNAL "C++17 features validation completed")
-  message(STATUS "XSigma: C++17 features validated")
+  set(TEMP_CXX20_FEATURES_VALIDATED TRUE CACHE INTERNAL "C++20 features validation completed")
+  message(STATUS "XSigma: C++20 features validated")
 endif()
 
 # Exception handling validation (cached)

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 # =============================================================================
 # Library/Graph — CMakeLists.txt
 #
@@ -52,10 +55,10 @@ set(GRAPH_CACHE_BACKEND "none"
 set_property(CACHE GRAPH_CACHE_BACKEND PROPERTY STRINGS none ccache sccache buildcache)
 mark_as_advanced(GRAPH_CACHE_BACKEND)
 
-set(GRAPH_CXX_STANDARD "20" CACHE STRING "C++ standard for Graph. Options: 11 14 17 20 23")
-set_property(CACHE GRAPH_CXX_STANDARD PROPERTY STRINGS 11 14 17 20 23)
-if(NOT GRAPH_CXX_STANDARD MATCHES "^(11|14|17|20|23)$")
-  message(FATAL_ERROR "GRAPH_CXX_STANDARD must be one of: 11 14 17 20 23")
+set(GRAPH_CXX_STANDARD "20" CACHE STRING "C++ standard for Graph. Options: 20 23")
+set_property(CACHE GRAPH_CXX_STANDARD PROPERTY STRINGS 20 23)
+if(NOT GRAPH_CXX_STANDARD MATCHES "^(20|23)$")
+  message(FATAL_ERROR "GRAPH_CXX_STANDARD must be one of: 20 23")
 endif()
 
 include(CheckCXXSourceCompiles)
@@ -94,6 +97,7 @@ list(FILTER graph_headers EXCLUDE REGEX ".*/Testing/.*")
 list(FILTER graph_sources EXCLUDE REGEX ".*/Testing/.*")
 
 add_library(Graph ${graph_sources} ${graph_headers})
+target_compile_features(Graph PUBLIC cxx_std_${GRAPH_CXX_STANDARD})
 xsigma_target_apply_lto(Graph GRAPH)
 if(GRAPH_ENABLE_SANITIZER)
   xsigma_configure_sanitizer(GRAPH)

@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
 """Graph CMake Build Configuration Script.
 
 Design follows KhwarizmiAnalytix/XSigma's Scripts/setup.py (dotted-token CLI,
@@ -481,7 +484,7 @@ class GraphFlags:
             "execute the test suite under Valgrind",
             "linker: --linker.default, --linker.mold, --linker.lld, --linker.gold, --linker.lld-link",
             "enable code coverage instrumentation",
-            "C++ standard: cxx11, cxx14, cxx17, cxx20, cxx23",
+            "C++ standard: cxx20 or cxx23",
             "LTO mode: off | thin | full | ipo | auto (bare 'lto' = auto)",
             "enable cppcheck static analysis",
         ]
@@ -536,7 +539,7 @@ class GraphFlags:
 
     def __process_arg_list(self, arg_list):
         sanitizer_list = ["address", "undefined", "thread", "memory", "leak"]
-        cxx_std_list = ["cxx11", "cxx14", "cxx17", "cxx20", "cxx23"]
+        cxx_std_list = ["cxx20", "cxx23"]
         cache_type_list = ["none", "ccache", "sccache", "buildcache"]
         linker_list = ["default", "mold", "lld", "gold", "lld-link"]
 
