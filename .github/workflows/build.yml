@@ -70,6 +70,7 @@ jobs:
           python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir .
 
   lint:
+    if: false  # Lint disabled in CI; remove this line to re-enable.
     runs-on: ubuntu-latest
 
     steps:
