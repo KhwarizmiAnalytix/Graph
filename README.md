@@ -1,8 +1,13 @@
 # Graph
 
-[![CI](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml/badge.svg)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml)
-[![codecov](https://codecov.io/gh/KhwarizmiAnalytix/Graph/branch/main/graph/badge.svg)](https://codecov.io/gh/KhwarizmiAnalytix/Graph)
+[![CI](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml)
+[![Toolchains](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/toolchains.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/toolchains.yml)
+[![Coverage](https://codecov.io/gh/KhwarizmiAnalytix/Graph/branch/main/graph/badge.svg)](https://app.codecov.io/gh/KhwarizmiAnalytix/Graph)
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](CMakeLists.txt)
+[![Platforms: Linux, macOS, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml)
 [![License: noncommercial or commercial](https://img.shields.io/badge/license-noncommercial%20%2F%20commercial-blue.svg)](LICENSE)
+
+[Documentation](docs/README.md) · [Issues](https://github.com/KhwarizmiAnalytix/Graph/issues)
 
 Standalone C++20 Graph library extracted from XSigma. Public target: `Graph::Graph`.
 
@@ -24,7 +29,7 @@ target_link_libraries(my_app PRIVATE Graph::Graph)
 ```
 
 The supported standalone build is CMake. XSigma maintains its Bazel overlays separately.
-Source headers and implementation are in `Graph/`; tests are in `Graph/Testing/`.
+Headers and implementation are in `include/`; tests are in `Testing/`.
 
 GPU toolchains and optional numerical backends require their corresponding SDKs.
 
@@ -53,6 +58,10 @@ Bazel CI uses the same action style and the options listed by
 ```sh
 python Scripts/setup_bazel.py build.test --target //Testing/... --compiler default --test-output errors
 ```
+
+## Related projects
+
+- [Parallel](https://github.com/KhwarizmiAnalytix/Parallel): map-reduce, task queues and thread pools
 
 ## License
 
