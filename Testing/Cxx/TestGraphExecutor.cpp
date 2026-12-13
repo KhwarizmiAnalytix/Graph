@@ -29,16 +29,13 @@ TEST(GraphExecutor, diamond_graph_combines_dependency_results)
 
     const node_id a =
         builder.add_node("A", [](const std::vector<std::any>&) -> std::any { return 2; });
-    const node_id b = builder.add_node(
-        "B",
+    const node_id b = builder.add_node("B",
         [](const std::vector<std::any>& inputs) -> std::any
         { return std::any_cast<int>(inputs[0]) * 10; });
-    const node_id c = builder.add_node(
-        "C",
+    const node_id c = builder.add_node("C",
         [](const std::vector<std::any>& inputs) -> std::any
         { return std::any_cast<int>(inputs[0]) * 100; });
-    const node_id d = builder.add_node(
-        "D",
+    const node_id d = builder.add_node("D",
         [](const std::vector<std::any>& inputs) -> std::any
         { return std::any_cast<int>(inputs[0]) + std::any_cast<int>(inputs[1]); });
 
@@ -76,8 +73,7 @@ TEST(GraphExecutor, dependency_inputs_arrive_in_declared_order)
         "B", [](const std::vector<std::any>&) -> std::any { return std::string("B"); });
     const node_id c = builder.add_node(
         "C", [](const std::vector<std::any>&) -> std::any { return std::string("C"); });
-    const node_id d = builder.add_node(
-        "D",
+    const node_id d = builder.add_node("D",
         [](const std::vector<std::any>& inputs) -> std::any
         { return std::any_cast<std::string>(inputs[0]) + std::any_cast<std::string>(inputs[1]); });
 
@@ -104,8 +100,7 @@ TEST(GraphExecutor, independent_nodes_all_run_correctly)
     constexpr int        kNodeCount = 16;
     for (int i = 0; i < kNodeCount; ++i)
     {
-        ids.push_back(builder.add_node(
-            "n" + std::to_string(i),
+        ids.push_back(builder.add_node("n" + std::to_string(i),
             [i](const std::vector<std::any>&) -> std::any { return i * i; }));
     }
 
@@ -132,8 +127,7 @@ TEST(GraphExecutor, multi_threaded_executor_still_produces_correct_results)
     constexpr int        kNodeCount = 16;
     for (int i = 0; i < kNodeCount; ++i)
     {
-        ids.push_back(builder.add_node(
-            "n" + std::to_string(i),
+        ids.push_back(builder.add_node("n" + std::to_string(i),
             [i](const std::vector<std::any>&) -> std::any { return i * i; }));
     }
 
@@ -198,8 +192,7 @@ TEST(GraphExecutor, dependent_of_failed_node_is_skipped)
 
     const node_id a = builder.add_node(
         "A", [](const std::vector<std::any>&) -> std::any { throw std::runtime_error("boom"); });
-    const node_id b = builder.add_node(
-        "B",
+    const node_id b = builder.add_node("B",
         [&dependent_run_count](const std::vector<std::any>&) -> std::any
         {
             ++dependent_run_count;
@@ -229,14 +222,13 @@ TEST(GraphExecutor, cancel_skips_unstarted_nodes)
 {
     graph_builder builder;
 
-    std::atomic<int>          started{0};
-    std::mutex                mu;
-    std::condition_variable   cv;
-    bool                      slow_entered = false;
-    bool                      slow_release = false;
+    std::atomic<int>        started{0};
+    std::mutex              mu;
+    std::condition_variable cv;
+    bool                    slow_entered = false;
+    bool                    slow_release = false;
 
-    const node_id slow = builder.add_node(
-        "slow",
+    const node_id slow      = builder.add_node("slow",
         [&](const std::vector<std::any>&) -> std::any
         {
             ++started;
@@ -251,8 +243,7 @@ TEST(GraphExecutor, cancel_skips_unstarted_nodes)
             }
             return 1;
         });
-    const node_id dependent = builder.add_node(
-        "dependent",
+    const node_id dependent = builder.add_node("dependent",
         [&started](const std::vector<std::any>&) -> std::any
         {
             ++started;

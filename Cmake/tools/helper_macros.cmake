@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # =============================================================================
-# XSigma Helper
-# Macros Module
+# XSigma Helper Macros Module
 
-# This module provides utility macros for common CMake operations used throughout the XSigma build
-# system, including source file filtering and organization.
+# This module provides utility macros for common CMake operations used
+# throughout the XSigma build system, including source file filtering and
+# organization.
 
 # Include guard to prevent multiple inclusions
 include_guard(GLOBAL)
@@ -39,25 +39,39 @@ macro(xsigma_module_create_filters name)
   # include_directories(${includ_dirs})
 endmacro()
 
-# Use Icecream (icecc) as the compiler launcher for a single target when XXX_ENABLE_ICECC is ON.
+# Use Icecream (icecc) as the compiler launcher for a single target when
+# XXX_ENABLE_ICECC is ON.
 function(xsigma_target_optional_icecc target_name enable_var)
   if(NOT ${enable_var})
     return()
   endif()
   if(NOT TARGET "${target_name}")
-    message(FATAL_ERROR "xsigma_target_optional_icecc: target '${target_name}' does not exist")
+    message(
+      FATAL_ERROR
+        "xsigma_target_optional_icecc: target '${target_name}' does not exist"
+    )
   endif()
   if(NOT XSIGMA_ICECC_EXECUTABLE)
     find_program(XSIGMA_ICECC_EXECUTABLE NAMES icecc)
   endif()
   if(XSIGMA_ICECC_EXECUTABLE)
     set_property(
-      TARGET "${target_name}" PROPERTY CXX_COMPILER_LAUNCHER "${XSIGMA_ICECC_EXECUTABLE}"
+      TARGET "${target_name}" PROPERTY CXX_COMPILER_LAUNCHER
+                                       "${XSIGMA_ICECC_EXECUTABLE}"
     )
-    set_property(TARGET "${target_name}" PROPERTY C_COMPILER_LAUNCHER "${XSIGMA_ICECC_EXECUTABLE}")
-    message(STATUS "Icecream compiler launcher for ${target_name}: ${XSIGMA_ICECC_EXECUTABLE}")
+    set_property(
+      TARGET "${target_name}" PROPERTY C_COMPILER_LAUNCHER
+                                       "${XSIGMA_ICECC_EXECUTABLE}"
+    )
+    message(
+      STATUS
+        "Icecream compiler launcher for ${target_name}: ${XSIGMA_ICECC_EXECUTABLE}"
+    )
   else()
-    message(STATUS "Icecream enabled for ${target_name} but icecc was not found in PATH")
+    message(
+      STATUS
+        "Icecream enabled for ${target_name} but icecc was not found in PATH"
+    )
   endif()
 endfunction()
 
@@ -73,5 +87,7 @@ macro(xsigma_module_remove_underscores name_in name_out)
   string(REPLACE ";" "" name_splited_merge ${the_list})
   string(SUBSTRING ${name_splited_merge} 0 1 first_letter)
   string(TOLOWER ${first_letter} first_letter)
-  string(REGEX REPLACE "^.(.*)" "${first_letter}\\1" ${name_out} "${name_splited_merge}")
+  string(REGEX REPLACE "^.(.*)" "${first_letter}\\1" ${name_out}
+                       "${name_splited_merge}"
+  )
 endmacro()

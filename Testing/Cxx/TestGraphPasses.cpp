@@ -43,21 +43,17 @@ branch_graph build_branch_graph(std::atomic<int>& dead_ran)
     graph_builder builder;
     out.source =
         builder.add_node("source", [](const std::vector<std::any>&) -> std::any { return 2; });
-    out.mid = builder.add_node(
-        "mid",
+    out.mid         = builder.add_node("mid",
         [](const std::vector<std::any>& in) -> std::any { return std::any_cast<int>(in[0]) * 10; });
-    out.sink = builder.add_node(
-        "sink",
+    out.sink        = builder.add_node("sink",
         [](const std::vector<std::any>& in) -> std::any { return std::any_cast<int>(in[0]) + 1; });
-    out.dead_source = builder.add_node(
-        "dead_source",
+    out.dead_source = builder.add_node("dead_source",
         [&dead_ran](const std::vector<std::any>&) -> std::any
         {
             ++dead_ran;
             return 99;
         });
-    out.dead_mid = builder.add_node(
-        "dead_mid",
+    out.dead_mid    = builder.add_node("dead_mid",
         [&dead_ran](const std::vector<std::any>& in) -> std::any
         {
             ++dead_ran;
@@ -203,8 +199,7 @@ TEST(GraphExecutor, run_to_releases_intermediate_slots)
     const node_id source = builder.add_node(
         "source", [control](const std::vector<std::any>&) -> std::any { return control; });
     // mid consumes it (the slot can be freed once mid has read its input).
-    const node_id mid = builder.add_node(
-        "mid",
+    const node_id mid = builder.add_node("mid",
         [](const std::vector<std::any>& in) -> std::any
         {
             (void)in;
@@ -240,15 +235,13 @@ TEST(GraphExecutor, run_to_releases_fanout_intermediate_after_both_consumers)
     const node_id source = builder.add_node(
         "source", [control](const std::vector<std::any>&) -> std::any { return control; });
     // Two independent consumers of the same intermediate.
-    const node_id left = builder.add_node(
-        "left",
+    const node_id left  = builder.add_node("left",
         [](const std::vector<std::any>& in) -> std::any
         {
             (void)in;
             return 1;
         });
-    const node_id right = builder.add_node(
-        "right",
+    const node_id right = builder.add_node("right",
         [](const std::vector<std::any>& in) -> std::any
         {
             (void)in;
@@ -300,22 +293,19 @@ quote_graph build_quote_graph(std::uint64_t version_a, std::uint64_t version_b)
     quote_graph qg;
 
     graph_builder builder;
-    qg.quote_a = builder.add_node(
-        "quote_a",
+    qg.quote_a  = builder.add_node("quote_a",
         [ran = qg.ran_a](const std::vector<std::any>&) -> std::any
         {
             ++(*ran);
             return 10;
         });
-    qg.quote_b = builder.add_node(
-        "quote_b",
+    qg.quote_b  = builder.add_node("quote_b",
         [ran = qg.ran_b](const std::vector<std::any>&) -> std::any
         {
             ++(*ran);
             return 20;
         });
-    qg.combined = builder.add_node(
-        "combined",
+    qg.combined = builder.add_node("combined",
         [ran = qg.ran_combined](const std::vector<std::any>& in) -> std::any
         {
             ++(*ran);
@@ -449,22 +439,19 @@ TEST(GraphExecutor, run_incremental_propagates_dirty_multiple_hops)
     auto ran_c = std::make_shared<std::atomic<int>>(0);
 
     graph_builder builder;
-    const node_id a = builder.add_node(
-        "a",
+    const node_id a = builder.add_node("a",
         [ran_a](const std::vector<std::any>&) -> std::any
         {
             ++(*ran_a);
             return 1;
         });
-    const node_id b = builder.add_node(
-        "b",
+    const node_id b = builder.add_node("b",
         [ran_b](const std::vector<std::any>& in) -> std::any
         {
             ++(*ran_b);
             return std::any_cast<int>(in[0]) + 1;
         });
-    const node_id c = builder.add_node(
-        "c",
+    const node_id c = builder.add_node("c",
         [ran_c](const std::vector<std::any>& in) -> std::any
         {
             ++(*ran_c);
@@ -503,22 +490,19 @@ TEST(GraphExecutor, run_incremental_dirty_source_dirties_all_dependents)
     auto ran_right = std::make_shared<std::atomic<int>>(0);
 
     graph_builder builder;
-    const node_id src = builder.add_node(
-        "src",
+    const node_id src   = builder.add_node("src",
         [ran_src](const std::vector<std::any>&) -> std::any
         {
             ++(*ran_src);
             return 5;
         });
-    const node_id left = builder.add_node(
-        "left",
+    const node_id left  = builder.add_node("left",
         [ran_left](const std::vector<std::any>& in) -> std::any
         {
             ++(*ran_left);
             return std::any_cast<int>(in[0]) * 2;
         });
-    const node_id right = builder.add_node(
-        "right",
+    const node_id right = builder.add_node("right",
         [ran_right](const std::vector<std::any>& in) -> std::any
         {
             ++(*ran_right);
@@ -556,8 +540,7 @@ TEST(GraphExecutor, run_incremental_failure_does_not_poison_cache)
     graph_builder builder;
     const node_id good =
         builder.add_node("good", [](const std::vector<std::any>&) -> std::any { return 1; });
-    const node_id bad = builder.add_node(
-        "bad",
+    const node_id bad = builder.add_node("bad",
         [ran_bad, fail](const std::vector<std::any>& in) -> std::any
         {
             ++(*ran_bad);
@@ -600,9 +583,9 @@ TEST(KeyedGraphBuilder, key_version_stamps_and_reads_back)
 
     const keyed_graph_builder<std::string>::resolver_fn resolver =
         [](const std::string& key,
-           keyed_graph_builder<std::string>&,
-           std::string& out_name,
-           node_work&   out_work) -> graph_status
+            keyed_graph_builder<std::string>&,
+            std::string& out_name,
+            node_work&   out_work) -> graph_status
     {
         out_name = key;
         out_work = [key](const std::vector<std::any>&) -> std::any { return key; };

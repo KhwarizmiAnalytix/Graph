@@ -3,12 +3,14 @@
 
 # * Find INTEL MKL library
 #
-# This module sets the following variables: MKL_FOUND - set to true if a library implementing the
-# CBLAS interface is found MKL_VERSION - best guess of the found mkl version MKL_INCLUDE_DIR - path
-# to include dir. MKL_LIBRARIES - list of libraries for base mkl MKL_OPENMP_TYPE - OpenMP flavor
-# that the found mkl uses: GNU or Intel MKL_OPENMP_LIBRARY - path to the OpenMP library the found
-# mkl uses MKL_LAPACK_LIBRARIES - list of libraries to add for lapack MKL_SCALAPACK_LIBRARIES - list
-# of libraries to add for scalapack MKL_SOLVER_LIBRARIES - list of libraries to add for the solvers
+# This module sets the following variables: MKL_FOUND - set to true if a library
+# implementing the CBLAS interface is found MKL_VERSION - best guess of the
+# found mkl version MKL_INCLUDE_DIR - path to include dir. MKL_LIBRARIES - list
+# of libraries for base mkl MKL_OPENMP_TYPE - OpenMP flavor that the found mkl
+# uses: GNU or Intel MKL_OPENMP_LIBRARY - path to the OpenMP library the found
+# mkl uses MKL_LAPACK_LIBRARIES - list of libraries to add for lapack
+# MKL_SCALAPACK_LIBRARIES - list of libraries to add for scalapack
+# MKL_SOLVER_LIBRARIES - list of libraries to add for the solvers
 # MKL_CDFT_LIBRARIES - list of libraries to add for the solvers
 
 # Do nothing if on ARM
@@ -53,7 +55,9 @@ if(NOT MKL_FOUND)
     if(EXISTS "${DEFAULT_INTEL_ONEAPI_DIR}")
       set(DEFAULT_INTEL_COMPILER_DIR "${DEFAULT_INTEL_ONEAPI_DIR}")
       if(EXISTS "${DEFAULT_INTEL_ONEAPI_DIR}/compiler/latest")
-        set(DEFAULT_INTEL_COMPILER_DIR "${DEFAULT_INTEL_ONEAPI_DIR}/compiler/latest")
+        set(DEFAULT_INTEL_COMPILER_DIR
+            "${DEFAULT_INTEL_ONEAPI_DIR}/compiler/latest"
+        )
       endif()
       if(EXISTS "${DEFAULT_INTEL_ONEAPI_DIR}/mkl/latest")
         set(DEFAULT_INTEL_MKL_DIR "${DEFAULT_INTEL_ONEAPI_DIR}/mkl/latest")
@@ -62,21 +66,28 @@ if(NOT MKL_FOUND)
   endif(WIN32)
 
   # Intel Compiler Suite
-  set(INTEL_COMPILER_DIR "${DEFAULT_INTEL_COMPILER_DIR}"
-      CACHE STRING "Root directory of the Intel Compiler Suite (contains ipp, mkl, etc.)"
+  set(INTEL_COMPILER_DIR
+      "${DEFAULT_INTEL_COMPILER_DIR}"
+      CACHE
+        STRING
+        "Root directory of the Intel Compiler Suite (contains ipp, mkl, etc.)"
   )
-  set(INTEL_MKL_DIR "${DEFAULT_INTEL_MKL_DIR}" CACHE STRING
-                                                     "Root directory of the Intel MKL (standalone)"
+  set(INTEL_MKL_DIR "${DEFAULT_INTEL_MKL_DIR}"
+      CACHE STRING "Root directory of the Intel MKL (standalone)"
   )
   set(INTEL_OMP_DIR "${DEFAULT_INTEL_MKL_DIR}"
       CACHE STRING "Root directory of the Intel OpenMP (standalone)"
   )
   set(MKL_THREADING "OMP" CACHE STRING "MKL flavor: SEQ, TBB or OMP (default)")
 
-  if(NOT "${MKL_THREADING}" STREQUAL "SEQ" AND NOT "${MKL_THREADING}" STREQUAL "TBB"
-     AND NOT "${MKL_THREADING}" STREQUAL "OMP"
+  if(NOT "${MKL_THREADING}" STREQUAL "SEQ" AND NOT "${MKL_THREADING}" STREQUAL
+                                               "TBB" AND NOT "${MKL_THREADING}"
+                                                         STREQUAL "OMP"
   )
-    message(FATAL_ERROR "Invalid MKL_THREADING (${MKL_THREADING}), should be one of: SEQ, TBB, OMP")
+    message(
+      FATAL_ERROR
+        "Invalid MKL_THREADING (${MKL_THREADING}), should be one of: SEQ, TBB, OMP"
+    )
   endif()
 
   if("${MKL_THREADING}" STREQUAL "TBB" AND NOT TARGET TBB::tbb)
@@ -150,9 +161,13 @@ if(NOT MKL_FOUND)
   set(saved_CMAKE_INCLUDE_PATH ${CMAKE_INCLUDE_PATH})
   if(EXISTS ${INTEL_COMPILER_DIR})
     # TODO: diagnostic if dir does not exist
-    set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_COMPILER_DIR}/lib/${iccvers}")
+    set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
+                           "${INTEL_COMPILER_DIR}/lib/${iccvers}"
+    )
     if(MSVC)
-      set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_COMPILER_DIR}/compiler/lib/${iccvers}")
+      set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
+                             "${INTEL_COMPILER_DIR}/compiler/lib/${iccvers}"
+      )
     endif()
     if(APPLE)
       set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_COMPILER_DIR}/lib")
@@ -164,9 +179,13 @@ if(NOT MKL_FOUND)
   if(EXISTS ${INTEL_MKL_DIR})
     # TODO: diagnostic if dir does not exist
     set(CMAKE_INCLUDE_PATH ${CMAKE_INCLUDE_PATH} "${INTEL_MKL_DIR}/include")
-    set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_MKL_DIR}/lib/${mklvers}")
+    set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
+                           "${INTEL_MKL_DIR}/lib/${mklvers}"
+    )
     if(MSVC)
-      set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_MKL_DIR}/lib/${iccvers}")
+      set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
+                             "${INTEL_MKL_DIR}/lib/${iccvers}"
+      )
       if("${SIZE_OF_VOIDP}" EQUAL 8)
         set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_MKL_DIR}/win-x64")
       endif()
@@ -179,9 +198,13 @@ if(NOT MKL_FOUND)
   if(EXISTS ${INTEL_OMP_DIR})
     # TODO: diagnostic if dir does not exist
     set(CMAKE_INCLUDE_PATH ${CMAKE_INCLUDE_PATH} "${INTEL_OMP_DIR}/include")
-    set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_OMP_DIR}/lib/${mklvers}")
+    set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
+                           "${INTEL_OMP_DIR}/lib/${mklvers}"
+    )
     if(MSVC)
-      set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_OMP_DIR}/lib/${iccvers}")
+      set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH}
+                             "${INTEL_OMP_DIR}/lib/${iccvers}"
+      )
       if("${SIZE_OF_VOIDP}" EQUAL 8)
         set(CMAKE_LIBRARY_PATH ${CMAKE_LIBRARY_PATH} "${INTEL_OMP_DIR}/win-x64")
       endif()
@@ -199,7 +222,8 @@ if(NOT MKL_FOUND)
     if(_THREAD)
       list(INSERT ${LIBRARIES} 1 ${_THREAD})
       if(UNIX AND ${ENABLE_STATIC_MKL})
-        # The thread library defines symbols required by the other MKL libraries so also add it last
+        # The thread library defines symbols required by the other MKL libraries
+        # so also add it last
         list(APPEND ${LIBRARIES} ${_THREAD})
       endif()
     endif()
@@ -223,13 +247,15 @@ if(NOT MKL_FOUND)
     _list
     _flags
   )
-    # This macro checks for the existence of the combination of libraries given by _list. If the
-    # combination is found, this macro checks whether we can link against that library combination
-    # using the name of a routine given by _name using the linker flags given by _flags.  If the
-    # combination of libraries is found and passes the link test, LIBRARIES is set to the list of
-    # complete library paths that have been found.  Otherwise, LIBRARIES is set to FALSE. N.B.
-    # _prefix is the prefix applied to the names of all cached variables that are generated
-    # internally and marked advanced by this macro.
+    # This macro checks for the existence of the combination of libraries given
+    # by _list. If the combination is found, this macro checks whether we can
+    # link against that library combination using the name of a routine given by
+    # _name using the linker flags given by _flags.  If the combination of
+    # libraries is found and passes the link test, LIBRARIES is set to the list
+    # of complete library paths that have been found.  Otherwise, LIBRARIES is
+    # set to FALSE. N.B. _prefix is the prefix applied to the names of all
+    # cached variables that are generated internally and marked advanced by this
+    # macro.
     set(_prefix "${LIBRARIES}")
     # start checking
     set(_libraries_work TRUE)
@@ -258,16 +284,19 @@ if(NOT MKL_FOUND)
       if(_libraries_work)
         if(${_library} MATCHES "omp")
           if(_openmp_type)
-            message(FATAL_ERROR "More than one OpenMP libraries appear in the MKL test: ${_list}")
+            message(
+              FATAL_ERROR
+                "More than one OpenMP libraries appear in the MKL test: ${_list}"
+            )
           elseif(${_library} MATCHES "gomp")
             set(_openmp_type "GNU")
             # Use FindOpenMP to find gomp
             find_package(OpenMP QUIET)
             if(OPENMP_FOUND)
-              # Test that none of the found library names contains "iomp" (Intel OpenMP). This
-              # doesn't necessarily mean that we have gomp... but it is probably good enough since
-              # on gcc we should already have OpenMP_CXX_FLAGS="-fopenmp" and
-              # OpenMP_CXX_LIB_NAMES="".
+              # Test that none of the found library names contains "iomp" (Intel
+              # OpenMP). This doesn't necessarily mean that we have gomp... but
+              # it is probably good enough since on gcc we should already have
+              # OpenMP_CXX_FLAGS="-fopenmp" and OpenMP_CXX_LIB_NAMES="".
               set(_found_gomp true)
               foreach(_lib_name ${OpenMP_CXX_LIB_NAMES})
                 if(_found_gomp AND "${_lib_name}" MATCHES "iomp")
@@ -294,7 +323,10 @@ if(NOT MKL_FOUND)
             set(lib_names ${_library}_dll)
             set(lib_names_static ${_library})
             # Both seek shared and static mkl library.
-            find_library(${_prefix}_${_library}_LIBRARY NAMES ${lib_names} ${lib_names_static})
+            find_library(
+              ${_prefix}_${_library}_LIBRARY NAMES ${lib_names}
+                                                   ${lib_names_static}
+            )
           else()
             set(lib_names ${_library})
             find_library(${_prefix}_${_library}_LIBRARY NAMES ${lib_names})
@@ -306,7 +338,10 @@ if(NOT MKL_FOUND)
           set(_libraries_work ${${_prefix}_${_library}_LIBRARY})
           if(NOT MKL_FIND_QUIETLY)
             if(${_prefix}_${_library}_LIBRARY)
-              message(STATUS "  Library ${_library}: ${${_prefix}_${_library}_LIBRARY}")
+              message(
+                STATUS
+                  "  Library ${_library}: ${${_prefix}_${_library}_LIBRARY}"
+              )
             else(${_prefix}_${_library}_LIBRARY)
               message(STATUS "  Library ${_library}: not found")
             endif(${_prefix}_${_library}_LIBRARY)
@@ -318,7 +353,9 @@ if(NOT MKL_FOUND)
     if(_libraries_work)
       if(NOT _found_tbb)
         set(CMAKE_REQUIRED_LIBRARIES ${_flags} ${${LIBRARIES}})
-        set(CMAKE_REQUIRED_LIBRARIES "${CMAKE_REQUIRED_LIBRARIES};${CMAKE_REQUIRED_LIBRARIES}")
+        set(CMAKE_REQUIRED_LIBRARIES
+            "${CMAKE_REQUIRED_LIBRARIES};${CMAKE_REQUIRED_LIBRARIES}"
+        )
         check_function_exists(${_name} ${_prefix}${_combined_name}_WORKS)
         set(CMAKE_REQUIRED_LIBRARIES)
         mark_as_advanced(${_prefix}${_combined_name}_WORKS)
@@ -363,10 +400,13 @@ if(NOT MKL_FOUND)
         foreach(mkl64 ${mkl64s} "")
           foreach(mklthread ${mklthreads})
             if(NOT MKL_LIBRARIES)
-              get_mkl_lib_names(mkl_lib_names "${mkliface}" "${mkl64}" THREAD "${mklthread}")
+              get_mkl_lib_names(
+                mkl_lib_names "${mkliface}" "${mkl64}" THREAD "${mklthread}"
+              )
               check_all_libraries(
                 MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm
-                "${mkl_lib_names};${mklrtl};${mkl_pthread};${mkl_m};${mkl_dl}" ""
+                "${mkl_lib_names};${mklrtl};${mkl_pthread};${mkl_m};${mkl_dl}"
+                ""
               )
             endif(NOT MKL_LIBRARIES)
           endforeach(mklthread)
@@ -379,7 +419,9 @@ if(NOT MKL_FOUND)
   foreach(mkliface ${mklifaces})
     foreach(mkl64 ${mkl64s} "")
       if(NOT MKL_LIBRARIES)
-        get_mkl_lib_names(mkl_lib_names "${mkliface}" "${mkl64}" THREAD "mkl_sequential")
+        get_mkl_lib_names(
+          mkl_lib_names "${mkliface}" "${mkl64}" THREAD "mkl_sequential"
+        )
         check_all_libraries(
           MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm
           "${mkl_lib_names};${mkl_m};${mkl_dl}" ""
@@ -396,7 +438,9 @@ if(NOT MKL_FOUND)
     foreach(mkliface ${mklifaces})
       foreach(mkl64 ${mkl64s} "")
         if(NOT MKL_LIBRARIES)
-          get_mkl_lib_names(mkl_lib_names "${mkliface}" "${mkl64}" THREAD "${mklthread}")
+          get_mkl_lib_names(
+            mkl_lib_names "${mkliface}" "${mkl64}" THREAD "${mklthread}"
+          )
           check_all_libraries(
             MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm
             "${mkl_lib_names};${mklrtl};pthread;${mkl_m};${mkl_dl}" ""
@@ -426,7 +470,8 @@ if(NOT MKL_FOUND)
       message(WARNING "Ignoring ENABLE_STATIC_MKL")
     endif()
     check_all_libraries(
-      MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm "mkl;guide;pthread;m" ""
+      MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm
+      "mkl;guide;pthread;m" ""
     )
   endif(NOT MKL_LIBRARIES)
 
@@ -449,7 +494,9 @@ if(NOT MKL_FOUND)
           mark_as_advanced(MKL_LAPACK_LIBRARIES)
         endif(NOT MKL_LAPACK_LIBRARIES)
         if(NOT MKL_SCALAPACK_LIBRARIES)
-          find_library(MKL_SCALAPACK_LIBRARIES NAMES "mkl_scalapack${mkl64}${mkls}")
+          find_library(
+            MKL_SCALAPACK_LIBRARIES NAMES "mkl_scalapack${mkl64}${mkls}"
+          )
           mark_as_advanced(MKL_SCALAPACK_LIBRARIES)
         endif(NOT MKL_SCALAPACK_LIBRARIES)
         if(NOT MKL_SOLVER_LIBRARIES)

@@ -35,10 +35,9 @@ int resolve_thread_count(int requested)
 /// hook cannot kill a worker thread. Kept as a named function (rather than
 /// an inline try/catch at each call site) so the intentional empty catch is
 /// suppressed in exactly one place.
-void run_hook_safely(
-    const std::function<void(node_id, const std::string&)>& hook,
-    node_id                                                 id,
-    const std::string&                                      name)
+void run_hook_safely(const std::function<void(node_id, const std::string&)>& hook,
+    node_id                                                                  id,
+    const std::string&                                                       name)
 {
     if (!hook)
     {
@@ -70,8 +69,7 @@ void run_hook_safely(
 // duration of a run; run() blocks until completion, so it outlives them.
 struct graph_executor::run_state
 {
-    run_state(
-        const dependency_graph&                graph,
+    run_state(const dependency_graph&          graph,
         const std::vector<char>*               sched,
         const std::vector<node_id>*            sink_list,
         const std::vector<char>*               dirty_set,
@@ -217,10 +215,9 @@ graph_execution_status graph_executor::run(
     return execute(g, out_results, nullptr, nullptr, nullptr, nullptr);
 }
 
-graph_execution_status graph_executor::run_to(
-    const dependency_graph&                g,
-    const std::vector<node_id>&            sinks,
-    std::unordered_map<node_id, std::any>& out_results)
+graph_execution_status graph_executor::run_to(const dependency_graph& g,
+    const std::vector<node_id>&                                       sinks,
+    std::unordered_map<node_id, std::any>&                            out_results)
 {
     auto const invalid = std::find_if(
         sinks.begin(), sinks.end(), [&](const node_id sink) { return sink >= g.node_count(); });
@@ -232,10 +229,9 @@ graph_execution_status graph_executor::run_to(
     return execute(g, out_results, nullptr, &sinks, nullptr, nullptr);
 }
 
-graph_execution_status graph_executor::run_incremental(
-    const dependency_graph&                g,
-    const std::vector<std::uint64_t>&      baseline_versions,
-    std::unordered_map<node_id, std::any>& in_out_cache)
+graph_execution_status graph_executor::run_incremental(const dependency_graph& g,
+    const std::vector<std::uint64_t>&                                          baseline_versions,
+    std::unordered_map<node_id, std::any>&                                     in_out_cache)
 {
     const std::size_t count = g.node_count();
 
@@ -280,8 +276,7 @@ std::future<graph_execution_status> graph_executor::run_async(
         const std::lock_guard<std::mutex> lock(cancel_mutex_);
         cancel_flag_ = flag;
     }
-    return std::async(
-        std::launch::async,
+    return std::async(std::launch::async,
         [this, &g, &out_results, flag]
         { return execute(g, out_results, flag, nullptr, nullptr, nullptr); });
 }
@@ -299,13 +294,12 @@ void graph_executor::cancel()
     }
 }
 
-graph_execution_status graph_executor::execute(
-    const dependency_graph&                   g,
-    std::unordered_map<node_id, std::any>&    out_results,
-    const std::shared_ptr<std::atomic<bool>>& cancel_flag,
-    const std::vector<node_id>*               sinks,
-    const std::vector<char>*                  dirty,
-    std::unordered_map<node_id, std::any>*    cache)
+graph_execution_status graph_executor::execute(const dependency_graph& g,
+    std::unordered_map<node_id, std::any>&                             out_results,
+    const std::shared_ptr<std::atomic<bool>>&                          cancel_flag,
+    const std::vector<node_id>*                                        sinks,
+    const std::vector<char>*                                           dirty,
+    std::unordered_map<node_id, std::any>*                             cache)
 {
     const std::size_t count = g.node_count();
 
@@ -508,8 +502,7 @@ graph_execution_status graph_executor::execute(
                     node_id id = 0;
                     {
                         std::unique_lock<std::mutex> lock(state->ready_mutex);
-                        state->ready_cv.wait(
-                            lock,
+                        state->ready_cv.wait(lock,
                             [&state]
                             {
                                 return !state->ready_heap.empty() ||
@@ -533,8 +526,7 @@ graph_execution_status graph_executor::execute(
     // Block until every scheduled node has finished.
     {
         std::unique_lock<std::mutex> lock(state->ready_mutex);
-        state->ready_cv.wait(
-            lock,
+        state->ready_cv.wait(lock,
             [&state]
             { return state->completed.load(std::memory_order_acquire) == state->total_to_run; });
     }

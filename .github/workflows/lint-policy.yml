@@ -20,6 +20,6 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install the shared policy
-        run: python -m pip install "lint-tool @ git+https://github.com/KhwarizmiAnalytix/lint-tool.git@logging-policy-v1"
+        run: python -m pip install "lint-tool @ git+https://github.com/KhwarizmiAnalytix/lint-tool.git@linting-policy-v4"
       - name: Reject divergence from the linting policy
         run: python -m lint_tool policy check

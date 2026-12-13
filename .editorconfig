@@ -39,5 +39,9 @@ indent_size = 2
 trim_trailing_whitespace = false
 indent_size = unset
 
+# Git writes .gitmodules with tabs.
+[.gitmodules]
+indent_style = tab
+
 [{Makefile,makefile,GNUmakefile,*.mk}]
 indent_style = tab

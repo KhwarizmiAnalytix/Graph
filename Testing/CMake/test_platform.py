@@ -12,7 +12,7 @@ from pathlib import Path
 
 @unittest.skipUnless(shutil.which("cmake"), "CMake is required")
 class PlatformTests(unittest.TestCase):
-    def test_msvc_debug_information_does_not_share_a_compiler_pdb(self):
+    def test_msvc_debug_information_does_not_share_a_compiler_pdb(self) -> None:
         source = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as directory:
             probe = Path(directory)

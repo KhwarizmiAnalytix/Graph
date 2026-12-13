@@ -1,8 +1,9 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-# FindTBB.cmake - Find Intel Threading Building Blocks (TBB) Enhanced TBB finder with support for
-# multiple installation methods Supports: vcpkg, apt, homebrew, Intel oneAPI, manual installations
+# FindTBB.cmake - Find Intel Threading Building Blocks (TBB) Enhanced TBB finder
+# with support for multiple installation methods Supports: vcpkg, apt, homebrew,
+# Intel oneAPI, manual installations
 
 cmake_minimum_required(VERSION 3.15)
 
@@ -58,8 +59,8 @@ list(
   $ENV{PROGRAMFILES}/Intel/oneAPI/tbb/latest
   "C:/Program Files/Intel/TBB"
   "C:/Program Files/Intel/oneAPI/tbb/latest"
-  # vcpkg paths (will be handled by CMAKE_PREFIX_PATH usually) Homebrew paths (will be handled by
-  # CMAKE_PREFIX_PATH usually)
+  # vcpkg paths (will be handled by CMAKE_PREFIX_PATH usually) Homebrew paths
+  # (will be handled by CMAKE_PREFIX_PATH usually)
 )
 
 # Find include directory
@@ -76,10 +77,14 @@ find_path(TBB_INCLUDE_DIR NAMES tbb/tbb.h PATH_SUFFIXES include)
 if(NOT TBB_INCLUDE_DIR)
   if(TBB_FIND_REQUIRED)
     message(
-      FATAL_ERROR "Could not find TBB include directory. Searched paths: ${_tbb_search_paths}"
+      FATAL_ERROR
+        "Could not find TBB include directory. Searched paths: ${_tbb_search_paths}"
     )
   elseif(NOT TBB_FIND_QUIETLY)
-    message(STATUS "TBB include directory not found. Searched paths: ${_tbb_search_paths}")
+    message(
+      STATUS
+        "TBB include directory not found. Searched paths: ${_tbb_search_paths}"
+    )
   endif()
   return()
 endif()
@@ -115,7 +120,9 @@ foreach(path ${_tbb_search_paths})
     )
   elseif(APPLE)
     # macOS paths
-    list(APPEND _tbb_lib_paths ${path}/lib ${path}/lib/${_arch_suffix} ${path}/lib/darwin)
+    list(APPEND _tbb_lib_paths ${path}/lib ${path}/lib/${_arch_suffix}
+         ${path}/lib/darwin
+    )
   else()
     # Linux and other Unix-like systems
     list(
@@ -216,18 +223,22 @@ endif()
 if(NOT TARGET TBB::tbb)
   add_library(TBB::tbb UNKNOWN IMPORTED)
   set_target_properties(
-    TBB::tbb PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${TBB_INCLUDE_DIR}" IMPORTED_LOCATION
-                                                                           "${TBB_LIBRARY_RELEASE}"
+    TBB::tbb PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${TBB_INCLUDE_DIR}"
+                        IMPORTED_LOCATION "${TBB_LIBRARY_RELEASE}"
   )
 
   # Set debug library if available
   if(TBB_LIBRARY_DEBUG)
-    set_target_properties(TBB::tbb PROPERTIES IMPORTED_LOCATION_DEBUG "${TBB_LIBRARY_DEBUG}")
+    set_target_properties(
+      TBB::tbb PROPERTIES IMPORTED_LOCATION_DEBUG "${TBB_LIBRARY_DEBUG}"
+    )
   endif()
 
   # Add platform-specific link requirements
   if(UNIX AND NOT APPLE)
-    set_target_properties(TBB::tbb PROPERTIES INTERFACE_LINK_LIBRARIES "pthread;dl")
+    set_target_properties(
+      TBB::tbb PROPERTIES INTERFACE_LINK_LIBRARIES "pthread;dl"
+    )
   elseif(WIN32)
     # Windows may need additional libraries
     set_target_properties(TBB::tbb PROPERTIES INTERFACE_LINK_LIBRARIES "")
@@ -248,7 +259,8 @@ if(TBB_MALLOC_LIBRARY_RELEASE AND NOT TARGET TBB::tbbmalloc)
   # Set debug library if available
   if(TBB_MALLOC_LIBRARY_DEBUG)
     set_target_properties(
-      TBB::tbbmalloc PROPERTIES IMPORTED_LOCATION_DEBUG "${TBB_MALLOC_LIBRARY_DEBUG}"
+      TBB::tbbmalloc PROPERTIES IMPORTED_LOCATION_DEBUG
+                                "${TBB_MALLOC_LIBRARY_DEBUG}"
     )
   endif()
 
@@ -256,11 +268,13 @@ if(TBB_MALLOC_LIBRARY_RELEASE AND NOT TARGET TBB::tbbmalloc)
     message(STATUS "Created TBB::tbbmalloc imported target")
   endif()
 elseif(NOT TBB_FIND_QUIETLY AND NOT TBB_MALLOC_LIBRARY_RELEASE)
-  message(STATUS "TBB malloc library not found - TBB::tbbmalloc target not created")
+  message(
+    STATUS "TBB malloc library not found - TBB::tbbmalloc target not created"
+  )
 endif()
 
 # Mark variables as advanced
 mark_as_advanced(
-  TBB_INCLUDE_DIR TBB_LIBRARY_RELEASE TBB_LIBRARY_DEBUG TBB_MALLOC_LIBRARY_RELEASE
-  TBB_MALLOC_LIBRARY_DEBUG
+  TBB_INCLUDE_DIR TBB_LIBRARY_RELEASE TBB_LIBRARY_DEBUG
+  TBB_MALLOC_LIBRARY_RELEASE TBB_MALLOC_LIBRARY_DEBUG
 )

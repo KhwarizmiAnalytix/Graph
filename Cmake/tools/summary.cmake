@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # =============================================================================
-# XSigma
-# Configuration Summary Module
+# XSigma Configuration Summary Module
 #
-# print_configuration_summary — workspace-wide toolchain and CMake metadata only. Per-library CMake
-# flag summaries live at the end of each Library/*/CMakeLists.txt.
+# print_configuration_summary — workspace-wide toolchain and CMake metadata
+# only. Per-library CMake flag summaries live at the end of each
+# Library/*/CMakeLists.txt.
 # =============================================================================
 # include_guard(GLOBAL)
 

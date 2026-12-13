@@ -34,7 +34,7 @@ cli = setup.cli_helper
 
 
 class SetupCliTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.output = contextlib.redirect_stdout(io.StringIO())
         self.output.__enter__()
         self.addCleanup(self.output.__exit__, None, None, None)
@@ -58,7 +58,7 @@ class SetupCliTests(unittest.TestCase):
     def dispatch(self, arguments):
         return cli.dispatch(arguments, ROOT, Flags, Configuration, setup.parse_args)
 
-    def test_help_does_not_require_optional_packages(self):
+    def test_help_does_not_require_optional_packages(self) -> None:
         result = subprocess.run(
             [sys.executable, "-B", "-S", str(SCRIPTS / "setup.py"), "--help"],
             capture_output=True,
@@ -69,11 +69,19 @@ class SetupCliTests(unittest.TestCase):
         self.assertIn("Official named options", result.stdout)
         self.assertIn("--build-dir", result.stdout)
 
-    def test_named_commands_preserve_arguments_and_exit_status(self):
+    def test_named_commands_preserve_arguments_and_exit_status(self) -> None:
         with tempfile.TemporaryDirectory(prefix="setup paths ") as directory:
             build = Path(directory) / "build directory"
-            arguments = ["test", "--build-dir", str(build), "--test-filter", "Suite.Case|Other"]
-            with patch.object(cli.subprocess, "run", return_value=Mock(returncode=0)) as run:
+            arguments = [
+                "test",
+                "--build-dir",
+                str(build),
+                "--test-filter",
+                "Suite.Case|Other",
+            ]
+            with patch.object(
+                cli.subprocess, "run", return_value=Mock(returncode=0)
+            ) as run:
                 self.assertEqual(self.dispatch(arguments), 0)
             run.assert_called_once_with(
                 [
@@ -96,11 +104,13 @@ class SetupCliTests(unittest.TestCase):
         ):
             self.assertEqual(self.dispatch(["test", "--build-dir", "build"]), 7)
 
-    def test_main_named_mode_does_not_construct_legacy_pipeline(self):
+    def test_main_named_mode_does_not_construct_legacy_pipeline(self) -> None:
         with (
             patch.object(setup, Configuration.__name__) as constructor,
             patch.object(
-                cli.subprocess, "run", side_effect=subprocess.CalledProcessError(5, "cmake")
+                cli.subprocess,
+                "run",
+                side_effect=subprocess.CalledProcessError(5, "cmake"),
             ),
             patch.object(sys, "argv", ["setup.py", "install", "--build-dir", "build"]),
             self.assertRaises(SystemExit) as error,
@@ -109,7 +119,7 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 5)
         constructor.assert_not_called()
 
-    def test_named_configuration_preserves_case_spaces_and_lists(self):
+    def test_named_configuration_preserves_case_spaces_and_lists(self) -> None:
         with tempfile.TemporaryDirectory(prefix="setup paths ") as directory:
             source = Path(directory) / "source directory"
             build = Path(directory) / "build directory"
@@ -128,13 +138,14 @@ class SetupCliTests(unittest.TestCase):
                 self.assertEqual(self.dispatch(arguments), 0)
             command = run.call_args.args[0]
             self.assertEqual(
-                command[:5], ["cmake", "-S", str(source.resolve()), "-B", str(build.resolve())]
+                command[:5],
+                ["cmake", "-S", str(source.resolve()), "-B", str(build.resolve())],
             )
             self.assertIn("-DCMAKE_PREFIX_PATH=C:/SDK Folder;D:/Other", command)
             self.assertIn("-DCMAKE_BUILD_TYPE=Release", command)
             self.assertIn("-DGRAPH_ENABLE_BENCHMARK=OFF", command)
 
-    def test_raw_build_tool_arguments_are_rejected(self):
+    def test_raw_build_tool_arguments_are_rejected(self) -> None:
         for arguments in (
             ["cmake", "--install", "build"],
             ["ctest", "--test-dir", "build"],
@@ -152,14 +163,16 @@ class SetupCliTests(unittest.TestCase):
             self.assertEqual(error.exception.code, 2)
             run.assert_not_called()
 
-    def test_named_phase_failure_stops_pipeline(self):
+    def test_named_phase_failure_stops_pipeline(self) -> None:
         with patch.object(
             cli.subprocess, "run", side_effect=subprocess.CalledProcessError(9, "cmake")
         ) as run:
-            self.assertEqual(self.dispatch(["config.build.test", "--build-dir", "build"]), 9)
+            self.assertEqual(
+                self.dispatch(["config.build.test", "--build-dir", "build"]), 9
+            )
         run.assert_called_once()
 
-    def test_requested_phase_failure_stops_pipeline(self):
+    def test_requested_phase_failure_stops_pipeline(self) -> None:
         for stage in ("test", "cppcheck", "coverage"):
             with self.subTest(stage=stage):
                 config = Mock(source_path=ROOT)
@@ -185,7 +198,7 @@ class SetupCliTests(unittest.TestCase):
                 if stage == "cppcheck":
                     config.test.assert_not_called()
 
-    def test_ninja_clang_cl_selects_compiler_without_vs_toolset(self):
+    def test_ninja_clang_cl_selects_compiler_without_vs_toolset(self) -> None:
         with patch.object(setup.platform, "system", return_value="Windows"):
             config = self.configuration("config.ninja.clang-cl")
         values = getattr(config, "_" + Configuration.__name__ + "__value")
@@ -193,7 +206,7 @@ class SetupCliTests(unittest.TestCase):
         self.assertEqual(values["cmake_c_compiler"], "-DCMAKE_C_COMPILER=clang-cl")
         self.assertEqual(values["cmake_cxx_compiler"], "-DCMAKE_CXX_COMPILER=clang-cl")
 
-    def test_configure_separates_paths_and_uses_no_shell(self):
+    def test_configure_separates_paths_and_uses_no_shell(self) -> None:
         with patch.object(setup.config_helper.subprocess, "check_call") as run:
             self.assertEqual(
                 setup.config_helper.configure_build(
@@ -209,11 +222,13 @@ class SetupCliTests(unittest.TestCase):
                 0,
             )
         command = run.call_args.args[0]
-        self.assertEqual(command[1:5], ["-S", "source directory", "-B", "build directory"])
+        self.assertEqual(
+            command[1:5], ["-S", "source directory", "-B", "build directory"]
+        )
         self.assertFalse(run.call_args.kwargs["shell"])
         self.assertNotIn("-DCMAKE_GENERATOR_TOOLSET=ClangCL", command)
 
-    def test_vs_clang_cl_toolset_is_independent_of_token_order(self):
+    def test_vs_clang_cl_toolset_is_independent_of_token_order(self) -> None:
         for tokens in ("config.vs22.clang-cl", "config.clang-cl.vs22"):
             with (
                 self.subTest(tokens=tokens),
@@ -235,7 +250,9 @@ class SetupCliTests(unittest.TestCase):
                 command = run.call_args.args[0]
                 self.assertEqual(command[command.index("-T") + 1], "ClangCL")
 
-    def test_build_directory_uses_script_root_and_preserves_existing_files(self):
+    def test_build_directory_uses_script_root_and_preserves_existing_files(
+        self,
+    ) -> None:
         original = Path.cwd()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "project with spaces"
@@ -250,38 +267,46 @@ class SetupCliTests(unittest.TestCase):
                 build.mkdir()
                 (build / "keep.txt").write_text("keep", encoding="utf-8")
                 self.assertEqual(Path(config.move_to_build_folder()), build.resolve())
-                self.assertEqual((build / "keep.txt").read_text(encoding="utf-8"), "keep")
+                self.assertEqual(
+                    (build / "keep.txt").read_text(encoding="utf-8"), "keep"
+                )
             finally:
                 os.chdir(original)
 
-    def test_explicit_release_is_respected_with_instrumentation(self):
+    def test_explicit_release_is_respected_with_instrumentation(self) -> None:
         _, build_type = self.flags("config.release.coverage")
         self.assertEqual(build_type, "Release")
 
-    def test_relwithdebinfo_retains_cmake_spelling(self):
+    def test_relwithdebinfo_retains_cmake_spelling(self) -> None:
         _, build_type = self.flags("config.relwithdebinfo")
         self.assertEqual(build_type, "RelWithDebInfo")
 
-    def test_cache_backend_when_ci_requires_it(self):
+    def test_cache_backend_when_ci_requires_it(self) -> None:
         values, _ = self.flags("config.buildcache.icecc")
         prefix = ROOT.name.upper()
         self.assertEqual(values[prefix + "_CACHE_BACKEND"], "buildcache")
         self.assertEqual(values[prefix + "_ENABLE_CACHE"], "ON")
         self.assertEqual(values[prefix + "_ENABLE_ICECC"], "ON")
 
-    def test_combined_sanitizers_are_not_lost(self):
+    def test_combined_sanitizers_are_not_lost(self) -> None:
         if ROOT.name in ("Numericals", "Solvers"):
-            self.skipTest("These projects have a single combined-sanitizer CMake switch")
+            self.skipTest(
+                "These projects have a single combined-sanitizer CMake switch"
+            )
         values, _ = self.flags("config", "--sanitizer.address", "--sanitizer.undefined")
         name = (
             "PROFILER_SANITIZER"
             if ROOT.name == "Profiler"
-            else ({"random": "RANDOM", "LinearAlgebra": "LINALG"}.get(ROOT.name, ROOT.name.upper()))
+            else (
+                {"random": "RANDOM", "LinearAlgebra": "LINALG"}.get(
+                    ROOT.name, ROOT.name.upper()
+                )
+            )
             + "_SANITIZER_TYPE"
         )
         self.assertEqual(values[name], "address,undefined")
 
-    def test_cache_verification_requires_real_hits(self):
+    def test_cache_verification_requires_real_hits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             results = [
                 Mock(stdout="buildcache clang -c test.cpp"),
@@ -291,17 +316,21 @@ class SetupCliTests(unittest.TestCase):
             ]
             with patch.object(cli.subprocess, "run", side_effect=results):
                 self.assertEqual(
-                    self.dispatch(["verifycache", "--build-dir", directory, "--target", "Library"]),
+                    self.dispatch(
+                        ["verifycache", "--build-dir", directory, "--target", "Library"]
+                    ),
                     1,
                 )
             results[-1] = Mock(stdout="Direct hits: 2\n")
             with patch.object(cli.subprocess, "run", side_effect=results):
                 self.assertEqual(
-                    self.dispatch(["verifycache", "--build-dir", directory, "--target", "Library"]),
+                    self.dispatch(
+                        ["verifycache", "--build-dir", directory, "--target", "Library"]
+                    ),
                     0,
                 )
 
-    def test_toolchain_verification_rejects_a_mislabeled_compiler(self):
+    def test_toolchain_verification_rejects_a_mislabeled_compiler(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             build = Path(directory)
             (build / "CMakeCache.txt").write_text(
@@ -311,21 +340,28 @@ class SetupCliTests(unittest.TestCase):
             compiler.parent.mkdir(parents=True)
             compiler.write_text('set(CMAKE_CXX_COMPILER_ID "MSVC")\n', encoding="utf-8")
             self.assertEqual(
-                self.dispatch(["verifytoolchain", "--build-dir", directory, "--compiler", "clang"]),
+                self.dispatch(
+                    ["verifytoolchain", "--build-dir", directory, "--compiler", "clang"]
+                ),
                 1,
             )
             self.assertEqual(
-                self.dispatch(["verifytoolchain", "--build-dir", directory, "--compiler", "msvc"]),
+                self.dispatch(
+                    ["verifytoolchain", "--build-dir", directory, "--compiler", "msvc"]
+                ),
                 0,
             )
 
-    def test_named_bazel_commands_preserve_target_filters_and_failures(self):
+    def test_named_bazel_commands_preserve_target_filters_and_failures(self) -> None:
         with (
             patch.object(cli.shutil, "which", return_value="bazel"),
             patch.object(cli.subprocess, "run", return_value=Mock(returncode=0)) as run,
         ):
             self.assertEqual(
-                cli.dispatch_bazel(["test", "--target", "//Testing/...", "--test-output=errors"]), 0
+                cli.dispatch_bazel(
+                    ["test", "--target", "//Testing/...", "--test-output=errors"]
+                ),
+                0,
             )
         run.assert_called_once_with(
             ["bazel", "test", "--test_output=errors", "--", "//Testing/..."],
@@ -335,12 +371,14 @@ class SetupCliTests(unittest.TestCase):
         with (
             patch.object(cli.shutil, "which", return_value="bazel"),
             patch.object(
-                cli.subprocess, "run", side_effect=subprocess.CalledProcessError(4, "bazel")
+                cli.subprocess,
+                "run",
+                side_effect=subprocess.CalledProcessError(4, "bazel"),
             ),
         ):
             self.assertEqual(cli.dispatch_bazel(["test", "--target", "//..."]), 4)
 
-    def test_raw_bazel_arguments_are_rejected(self):
+    def test_raw_bazel_arguments_are_rejected(self) -> None:
         with (
             contextlib.redirect_stderr(io.StringIO()),
             patch.object(cli.subprocess, "run") as run,

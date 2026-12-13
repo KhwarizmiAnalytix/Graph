@@ -42,8 +42,7 @@ namespace graph
  * Not thread-safe -- intended for a single-threaded resolution ("trace")
  * pass that precedes the (potentially parallel) graph_executor::run() pass.
  */
-template <typename Key>
-class keyed_graph_builder
+template <typename Key> class keyed_graph_builder
 {
 public:
     /**
@@ -82,8 +81,7 @@ public:
 
         if (in_progress_.find(key) != in_progress_.end())
         {
-            return graph_status::failure(
-                graph_build_status_code::cycle_detected,
+            return graph_status::failure(graph_build_status_code::cycle_detected,
                 "keyed_graph_builder::resolve(): resolution cycle detected");
         }
 

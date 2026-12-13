@@ -123,23 +123,18 @@ public:
 private:
     friend class graph_builder;
 
-    dependency_graph(
-        std::vector<node>          nodes,
-        std::vector<node_id>       topological_order,
-        std::vector<std::uint32_t> succ_offsets,
-        std::vector<std::uint32_t> succ,
-        std::vector<std::uint32_t> dep_offsets,
-        std::vector<std::uint32_t> dep,
-        std::vector<std::uint32_t> priority,
-        std::vector<std::uint64_t> version)
-        : nodes_(std::move(nodes)),
-          topological_order_(std::move(topological_order)),
-          succ_offsets_(std::move(succ_offsets)),
-          succ_(std::move(succ)),
-          dep_offsets_(std::move(dep_offsets)),
-          dep_(std::move(dep)),
-          priority_(std::move(priority)),
-          version_(std::move(version))
+    dependency_graph(std::vector<node> nodes,
+        std::vector<node_id>           topological_order,
+        std::vector<std::uint32_t>     succ_offsets,
+        std::vector<std::uint32_t>     succ,
+        std::vector<std::uint32_t>     dep_offsets,
+        std::vector<std::uint32_t>     dep,
+        std::vector<std::uint32_t>     priority,
+        std::vector<std::uint64_t>     version)
+        : nodes_(std::move(nodes)), topological_order_(std::move(topological_order)),
+          succ_offsets_(std::move(succ_offsets)), succ_(std::move(succ)),
+          dep_offsets_(std::move(dep_offsets)), dep_(std::move(dep)),
+          priority_(std::move(priority)), version_(std::move(version))
     {
     }
 

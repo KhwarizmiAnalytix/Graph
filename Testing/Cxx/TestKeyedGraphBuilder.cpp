@@ -22,9 +22,9 @@ TEST(KeyedGraphBuilder, resolving_a_dependency_records_the_edge)
     keyed_graph_builder<std::string> kb;
 
     keyed_graph_builder<std::string>::resolver_fn resolve_a = [](const std::string&,
-                                                                 keyed_graph_builder<std::string>&,
-                                                                 std::string& out_name,
-                                                                 node_work&   out_work)
+                                                                  keyed_graph_builder<std::string>&,
+                                                                  std::string& out_name,
+                                                                  node_work&   out_work)
     {
         out_name = "A";
         out_work = [](const std::vector<std::any>&) -> std::any { return 2; };
@@ -86,8 +86,7 @@ TEST(KeyedGraphBuilder, resolving_the_same_key_twice_is_memoized)
     };
     auto resolve_dependent = [&](const std::string& name)
     {
-        return [&, name](
-                   const std::string&,
+        return [&, name](const std::string&,
                    keyed_graph_builder<std::string>& ctx,
                    std::string&                      out_name,
                    node_work&                        out_work)
@@ -198,9 +197,9 @@ TEST(KeyedGraphBuilder, diamond_traced_through_resolve_executes_correctly)
 
     keyed_graph_builder<std::string>::resolver_fn resolve_base =
         [](const std::string&,
-           keyed_graph_builder<std::string>&,
-           std::string& out_name,
-           node_work&   out_work)
+            keyed_graph_builder<std::string>&,
+            std::string& out_name,
+            node_work&   out_work)
     {
         out_name = "base";
         out_work = [](const std::vector<std::any>&) -> std::any { return 2; };
@@ -208,8 +207,7 @@ TEST(KeyedGraphBuilder, diamond_traced_through_resolve_executes_correctly)
     };
     auto make_multiplier = [&](const std::string& name, int factor)
     {
-        return [&, name, factor](
-                   const std::string&,
+        return [&, name, factor](const std::string&,
                    keyed_graph_builder<std::string>& ctx,
                    std::string&                      out_name,
                    node_work&                        out_work)
@@ -281,9 +279,9 @@ TEST(KeyedGraphBuilder, discount_curve_style_iterative_discovery_resolves_and_ex
 
     keyed_graph_builder<std::string>::resolver_fn resolve_usd_discount =
         [](const std::string&,
-           keyed_graph_builder<std::string>&,
-           std::string& out_name,
-           node_work&   out_work)
+            keyed_graph_builder<std::string>&,
+            std::string& out_name,
+            node_work&   out_work)
     {
         out_name = "USD_DISCOUNT";
         // Stands in for a single-currency bootstrap producing a discount factor.
@@ -292,9 +290,9 @@ TEST(KeyedGraphBuilder, discount_curve_style_iterative_discovery_resolves_and_ex
     };
     keyed_graph_builder<std::string>::resolver_fn resolve_eurusd_fx =
         [](const std::string&,
-           keyed_graph_builder<std::string>&,
-           std::string& out_name,
-           node_work&   out_work)
+            keyed_graph_builder<std::string>&,
+            std::string& out_name,
+            node_work&   out_work)
     {
         out_name = "EURUSD_FX";
         out_work = [](const std::vector<std::any>&) -> std::any { return 1.1; };

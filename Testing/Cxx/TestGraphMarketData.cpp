@@ -91,9 +91,11 @@ struct portfolio_npv
 // wrap it -- e.g. to count how many times a shared dependency is resolved,
 // or to make one node fail -- and have the wrapper apply to nested
 // ctx.resolve() calls too, not just the top-level key.
-graph_status resolve_market_node_with(
-    const std::string& key, keyed_graph_builder<std::string>& ctx, std::string& out_name,
-    node_work& out_work, const keyed_graph_builder<std::string>::resolver_fn& self)
+graph_status resolve_market_node_with(const std::string& key,
+    keyed_graph_builder<std::string>&                    ctx,
+    std::string&                                         out_name,
+    node_work&                                           out_work,
+    const keyed_graph_builder<std::string>::resolver_fn& self)
 {
     out_name = key;
 
@@ -104,8 +106,7 @@ graph_status resolve_market_node_with(
         const graph_status s = ctx.resolve(std::string(dep), self, id);
         if (!s.ok())
         {
-            return graph_status::failure(
-                graph_build_status_code::unknown_node_reference,
+            return graph_status::failure(graph_build_status_code::unknown_node_reference,
                 std::string(owner) + " dependency \"" + dep + "\" failed to resolve");
         }
         return graph_status::success();
@@ -124,8 +125,7 @@ graph_status resolve_market_node_with(
     }
     if (key == "ois_quotes")
     {
-        out_work = [](const std::vector<std::any>&) -> std::any
-        { return ois_quotes{0.048, 4}; };
+        out_work = [](const std::vector<std::any>&) -> std::any { return ois_quotes{0.048, 4}; };
         return graph_status::success();
     }
     if (key == "discount_curve")
@@ -203,9 +203,10 @@ graph_status resolve_market_node_with(
 }
 
 // The plain resolver: resolves each key with itself as the nested resolver.
-graph_status resolve_market_node(
-    const std::string& key, keyed_graph_builder<std::string>& ctx, std::string& out_name,
-    node_work& out_work)
+graph_status resolve_market_node(const std::string& key,
+    keyed_graph_builder<std::string>&               ctx,
+    std::string&                                    out_name,
+    node_work&                                      out_work)
 {
     return resolve_market_node_with(key, ctx, out_name, out_work, resolve_market_node);
 }
@@ -214,7 +215,7 @@ graph_status resolve_market_node(
 // and the node id of each key for result lookup.
 std::shared_ptr<dependency_graph> build_market_graph(std::unordered_map<std::string, node_id>& ids)
 {
-    keyed_graph_builder<std::string> builder;
+    keyed_graph_builder<std::string>  builder;
     std::shared_ptr<dependency_graph> g;
 
     node_id sink_id;
@@ -229,9 +230,13 @@ std::shared_ptr<dependency_graph> build_market_graph(std::unordered_map<std::str
 
     // Re-derive each key's node id by resolving again -- resolve() memoizes,
     // so these are cheap lookups, not re-traces.
-    for (const char* key :
-         {"fx_spot", "usd_deposit", "ois_quotes", "discount_curve", "ois_curve",
-          "swap_pricing_engine", "portfolio_npv"})
+    for (const char* key : {"fx_spot",
+             "usd_deposit",
+             "ois_quotes",
+             "discount_curve",
+             "ois_curve",
+             "swap_pricing_engine",
+             "portfolio_npv"})
     {
         node_id id;
         if (!builder.resolve(std::string(key), resolve_market_node, id).ok())
@@ -258,13 +263,13 @@ TEST(GraphMarketData, traced_curve_graph_builds_and_executes)
     std::unordered_map<node_id, std::any> results;
     ASSERT_TRUE(executor.run(*g, results).ok());
 
-    const auto& fx  = std::any_cast<const fx_spot&>(results.at(ids["fx_spot"]));
-    const auto& dep = std::any_cast<const deposit_quotes&>(results.at(ids["usd_deposit"]));
-    const auto& ois = std::any_cast<const ois_quotes&>(results.at(ids["ois_quotes"]));
-    const auto& dom = std::any_cast<const discount_curve&>(results.at(ids["discount_curve"]));
+    const auto& fx   = std::any_cast<const fx_spot&>(results.at(ids["fx_spot"]));
+    const auto& dep  = std::any_cast<const deposit_quotes&>(results.at(ids["usd_deposit"]));
+    const auto& ois  = std::any_cast<const ois_quotes&>(results.at(ids["ois_quotes"]));
+    const auto& dom  = std::any_cast<const discount_curve&>(results.at(ids["discount_curve"]));
     const auto& oisc = std::any_cast<const ois_curve&>(results.at(ids["ois_curve"]));
-    const auto& eng = std::any_cast<const pricing_engine&>(results.at(ids["swap_pricing_engine"]));
-    const auto& npv = std::any_cast<const portfolio_npv&>(results.at(ids["portfolio_npv"]));
+    const auto& eng  = std::any_cast<const pricing_engine&>(results.at(ids["swap_pricing_engine"]));
+    const auto& npv  = std::any_cast<const portfolio_npv&>(results.at(ids["portfolio_npv"]));
 
     EXPECT_DOUBLE_EQ(fx.rate, 1.08);
     EXPECT_DOUBLE_EQ(dep.rate, 0.052);
@@ -293,12 +298,12 @@ TEST(GraphMarketData, shared_fx_dependency_is_memoized_and_shared)
     // through the counting wrapper (resolve_market_node_with passes this
     // same wrapper as the nested resolver, not the bare one -- otherwise
     // the count would only see the top-level key).
-    keyed_graph_builder<std::string>             builder;
+    keyed_graph_builder<std::string>              builder;
     keyed_graph_builder<std::string>::resolver_fn counting_resolver;
-    counting_resolver =
-        [&fx_resolve_count, &counting_resolver](
-            const std::string& key, keyed_graph_builder<std::string>& ctx, std::string& out_name,
-            node_work& out_work) -> graph_status
+    counting_resolver = [&fx_resolve_count, &counting_resolver](const std::string& key,
+                            keyed_graph_builder<std::string>&                      ctx,
+                            std::string&                                           out_name,
+                            node_work& out_work) -> graph_status
     {
         if (key == "fx_spot")
         {
@@ -341,8 +346,7 @@ TEST(GraphMarketData, same_graph_runs_repeatedly_on_one_executor)
     {
         std::unordered_map<node_id, std::any> results;
         ASSERT_TRUE(executor.run(*g, results).ok()) << "run " << run;
-        const auto& npv =
-            std::any_cast<const portfolio_npv&>(results.at(ids["portfolio_npv"]));
+        const auto& npv = std::any_cast<const portfolio_npv&>(results.at(ids["portfolio_npv"]));
         if (run == 0)
         {
             first_npv = npv.value;
@@ -358,12 +362,12 @@ TEST(GraphMarketData, same_graph_runs_repeatedly_on_one_executor)
 // and the status names the failed node.
 TEST(GraphMarketData, bad_quote_fails_and_skips_pricing)
 {
-    keyed_graph_builder<std::string>             builder;
+    keyed_graph_builder<std::string>              builder;
     keyed_graph_builder<std::string>::resolver_fn failing_resolver;
-    failing_resolver =
-        [&failing_resolver](
-            const std::string& key, keyed_graph_builder<std::string>& ctx, std::string& out_name,
-            node_work& out_work) -> graph_status
+    failing_resolver = [&failing_resolver](const std::string& key,
+                           keyed_graph_builder<std::string>&  ctx,
+                           std::string&                       out_name,
+                           node_work&                         out_work) -> graph_status
     {
         if (key == "usd_deposit")
         {
@@ -400,7 +404,8 @@ TEST(GraphMarketData, bad_quote_fails_and_skips_pricing)
     ASSERT_EQ(results.size(), 7U);
     node_id discount_id, engine_id, npv_id, ois_curve_id;
     ASSERT_TRUE(builder.resolve(std::string("discount_curve"), failing_resolver, discount_id).ok());
-    ASSERT_TRUE(builder.resolve(std::string("swap_pricing_engine"), failing_resolver, engine_id).ok());
+    ASSERT_TRUE(
+        builder.resolve(std::string("swap_pricing_engine"), failing_resolver, engine_id).ok());
     ASSERT_TRUE(builder.resolve(std::string("portfolio_npv"), failing_resolver, npv_id).ok());
     ASSERT_TRUE(builder.resolve(std::string("ois_curve"), failing_resolver, ois_curve_id).ok());
 

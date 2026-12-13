@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # =============================================================================
-# XSigma System
-# Validation and Checks Module
+# XSigma System Validation and Checks Module
 # =============================================================================
-# This module performs efficient system validation with aggressive caching to minimize CMake
-# reconfiguration overhead while ensuring all required dependencies and capabilities are available.
+# This module performs efficient system validation with aggressive caching to
+# minimize CMake reconfiguration overhead while ensuring all required
+# dependencies and capabilities are available.
 #
-# Performance Optimizations: - Cached validation results to avoid redundant checks - Fast platform
-# detection with cached results - Efficient compiler capability validation - Streamlined dependency
-# checking
+# Performance Optimizations: - Cached validation results to avoid redundant
+# checks - Fast platform detection with cached results - Efficient compiler
+# capability validation - Streamlined dependency checking
 
 # Guard against multiple inclusions for performance
 if(TEMP_CHECKS_CONFIGURED)
@@ -33,8 +33,7 @@ endif()
 message(STATUS "XSigma: Performing system validation...")
 
 # =============================================================================
-# Platform
-# Detection with Caching
+# Platform Detection with Caching
 
 # Fast platform detection with cached results
 if(NOT DEFINED TEMP_PLATFORM_DETECTED)
@@ -56,8 +55,7 @@ if(NOT DEFINED TEMP_PLATFORM_DETECTED)
 endif()
 
 # =============================================================================
-# Compiler Version
-# Validation (Updated for Modern Requirements)
+# Compiler Version Validation (Updated for Modern Requirements)
 
 # Minimum compiler versions for C++20 support and modern optimizations
 set(TEMP_MIN_GCC_VERSION "10.0")
@@ -101,7 +99,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
         "XSigma requires Apple Clang ${TEMP_MIN_APPLE_CLANG_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
-  set(TEMP_COMPILER_APPLE_CLANG TRUE CACHE INTERNAL "Apple Clang compiler detected")
+  set(TEMP_COMPILER_APPLE_CLANG TRUE CACHE INTERNAL
+                                           "Apple Clang compiler detected"
+  )
   message(STATUS "XSigma: Apple Clang ${CMAKE_CXX_COMPILER_VERSION} validated")
   set(TEMP_COMPILER_ID "clang" CACHE INTERNAL "Compiler ID")
 
@@ -130,12 +130,14 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
   set(TEMP_COMPILER_ID "intel" CACHE INTERNAL "Compiler ID")
 
 else()
-  message(WARNING "XSigma: Unknown compiler '${CMAKE_CXX_COMPILER_ID}'. Build may fail.")
+  message(
+    WARNING
+      "XSigma: Unknown compiler '${CMAKE_CXX_COMPILER_ID}'. Build may fail."
+  )
 endif()
 
 # =============================================================================
-# Essential System
-# Dependencies Validation
+# Essential System Dependencies Validation
 
 include(CheckIncludeFile)
 include(CheckIncludeFileCXX)
@@ -149,7 +151,9 @@ if(NOT DEFINED TEMP_THREADING_VALIDATED)
   if(NOT Threads_FOUND)
     message(FATAL_ERROR "XSigma: Threading support is required but not found")
   endif()
-  set(TEMP_THREADING_VALIDATED TRUE CACHE INTERNAL "Threading validation completed")
+  set(TEMP_THREADING_VALIDATED TRUE CACHE INTERNAL
+                                          "Threading validation completed"
+  )
   message(STATUS "XSigma: Threading support validated")
 endif()
 
@@ -158,16 +162,19 @@ if(NOT DEFINED TEMP_MATH_LIB_VALIDATED)
   if(NOT WIN32)
     check_library_exists(m sin "" HAVE_LIBM)
     if(NOT HAVE_LIBM)
-      message(FATAL_ERROR "XSigma: Math library (libm) is required but not found")
+      message(
+        FATAL_ERROR "XSigma: Math library (libm) is required but not found"
+      )
     endif()
   endif()
-  set(TEMP_MATH_LIB_VALIDATED TRUE CACHE INTERNAL "Math library validation completed")
+  set(TEMP_MATH_LIB_VALIDATED TRUE CACHE INTERNAL
+                                         "Math library validation completed"
+  )
   message(STATUS "XSigma: Math library support validated")
 endif()
 
 # =============================================================================
-# Compiler
-# Capability Validation (Cached)
+# Compiler Capability Validation (Cached)
 
 include(CheckCXXSourceCompiles)
 
@@ -235,13 +242,19 @@ if(NOT DEFINED TEMP_CXX20_FEATURES_VALIDATED)
   set(CMAKE_REQUIRED_FLAGS "${_graph_saved_required_flags}")
   unset(_graph_saved_required_flags)
 
-  if(NOT TEMP_HAS_STRUCTURED_BINDINGS OR NOT TEMP_HAS_IF_CONSTEXPR OR NOT TEMP_HAS_STD_OPTIONAL
+  if(NOT TEMP_HAS_STRUCTURED_BINDINGS
+     OR NOT TEMP_HAS_IF_CONSTEXPR
+     OR NOT TEMP_HAS_STD_OPTIONAL
      OR NOT TEMP_HAS_STD_CONCEPTS
   )
-    message(FATAL_ERROR "Graph requires C++20 compiler and standard library features")
+    message(
+      FATAL_ERROR "Graph requires C++20 compiler and standard library features"
+    )
   endif()
 
-  set(TEMP_CXX20_FEATURES_VALIDATED TRUE CACHE INTERNAL "C++20 features validation completed")
+  set(TEMP_CXX20_FEATURES_VALIDATED TRUE
+      CACHE INTERNAL "C++20 features validation completed"
+  )
   message(STATUS "XSigma: C++20 features validated")
 endif()
 
@@ -263,27 +276,33 @@ if(NOT DEFINED TEMP_EXCEPTION_HANDLING_VALIDATED)
   )
 
   if(NOT TEMP_HAS_EXCEPTION_HANDLING)
-    message(WARNING "XSigma: Exception handling not available - some features may be limited")
+    message(
+      WARNING
+        "XSigma: Exception handling not available - some features may be limited"
+    )
   endif()
 
-  set(TEMP_EXCEPTION_HANDLING_VALIDATED TRUE CACHE INTERNAL
-                                                   "Exception handling validation completed"
+  set(TEMP_EXCEPTION_HANDLING_VALIDATED TRUE
+      CACHE INTERNAL "Exception handling validation completed"
   )
   message(STATUS "XSigma: Exception handling validated")
 endif()
 
 # =============================================================================
-# #
-# Platform-Specific Validations
+# # Platform-Specific Validations
 
 # Windows-specific checks
 if(TEMP_PLATFORM_WINDOWS)
   if(NOT DEFINED TEMP_WINDOWS_VALIDATED)
     check_include_file("windows.h" HAVE_WINDOWS_H)
     if(NOT HAVE_WINDOWS_H)
-      message(FATAL_ERROR "XSigma: Windows.h header not found on Windows platform")
+      message(
+        FATAL_ERROR "XSigma: Windows.h header not found on Windows platform"
+      )
     endif()
-    set(TEMP_WINDOWS_VALIDATED TRUE CACHE INTERNAL "Windows validation completed")
+    set(TEMP_WINDOWS_VALIDATED TRUE CACHE INTERNAL
+                                          "Windows validation completed"
+    )
     message(STATUS "XSigma: Windows platform validation completed")
   endif()
 endif()
@@ -302,8 +321,7 @@ if(TEMP_PLATFORM_LINUX OR TEMP_PLATFORM_MACOS)
 endif()
 
 # =============================================================================
-# Validation
-# Completion and Caching
+# Validation Completion and Caching
 
 # Mark validation as completed for this configuration
 set(TEMP_VALIDATION_COMPLETED "${TEMP_VALIDATION_CACHE_KEY}"
@@ -320,5 +338,4 @@ message(STATUS "Checks: System validation completed successfully")
 message(STATUS "Checks: ${TEMP_VALIDATION_SUMMARY}")
 
 # =============================================================================
-# End of
-# checks.cmake
+# End of checks.cmake

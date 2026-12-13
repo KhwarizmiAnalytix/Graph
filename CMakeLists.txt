@@ -16,9 +16,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 else()
   set(GRAPH_STANDALONE OFF)
 endif()
-list(PREPEND CMAKE_MODULE_PATH
-  "${CMAKE_CURRENT_SOURCE_DIR}/Cmake/tools"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Cmake/flags"
-  "${CMAKE_CURRENT_SOURCE_DIR}/Cmake/packages")
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Cmake/tools"
+     "${CMAKE_CURRENT_SOURCE_DIR}/Cmake/flags"
+     "${CMAKE_CURRENT_SOURCE_DIR}/Cmake/packages"
+)
 include("${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/CMakeLists.txt")
 add_subdirectory(include)

@@ -88,8 +88,8 @@ public:
     /// entry per node (a default-constructed, empty std::any for any node
     /// skipped due to an upstream failure or a cancellation). Blocks until
     /// the whole graph has finished (or been cancelled).
-    GRAPH_API graph_execution_status
-    run(const dependency_graph& g, std::unordered_map<node_id, std::any>& out_results);
+    GRAPH_API graph_execution_status run(
+        const dependency_graph& g, std::unordered_map<node_id, std::any>& out_results);
 
     /**
      * @brief Runs only the nodes `sinks` (transitively) depend on, and
@@ -104,10 +104,9 @@ public:
      *
      * Returns a failure status if any sink id is out of range.
      */
-    GRAPH_API graph_execution_status run_to(
-        const dependency_graph&                g,
-        const std::vector<node_id>&            sinks,
-        std::unordered_map<node_id, std::any>& out_results);
+    GRAPH_API graph_execution_status run_to(const dependency_graph& g,
+        const std::vector<node_id>&                                 sinks,
+        std::unordered_map<node_id, std::any>&                      out_results);
 
     /**
      * @brief Recomputes only the nodes whose version stamp moved since a
@@ -142,10 +141,9 @@ public:
      * against the new graph's ids. Stamp versions starting at 1: version 0
      * means "unstamped" and never triggers a version-based recompute.
      */
-    GRAPH_API graph_execution_status run_incremental(
-        const dependency_graph&                g,
-        const std::vector<std::uint64_t>&      baseline_versions,
-        std::unordered_map<node_id, std::any>& in_out_cache);
+    GRAPH_API graph_execution_status run_incremental(const dependency_graph& g,
+        const std::vector<std::uint64_t>&                                    baseline_versions,
+        std::unordered_map<node_id, std::any>&                               in_out_cache);
 
     /**
      * @brief Starts a run without blocking; returns a future for its status.
@@ -169,13 +167,12 @@ private:
     // reference it without dangling once run() returns.
     struct run_state;
 
-    graph_execution_status execute(
-        const dependency_graph&                   g,
-        std::unordered_map<node_id, std::any>&    out_results,
-        const std::shared_ptr<std::atomic<bool>>& cancel_flag,
-        const std::vector<node_id>*               sinks,
-        const std::vector<char>*                  dirty,
-        std::unordered_map<node_id, std::any>*    cache);
+    graph_execution_status execute(const dependency_graph& g,
+        std::unordered_map<node_id, std::any>&             out_results,
+        const std::shared_ptr<std::atomic<bool>>&          cancel_flag,
+        const std::vector<node_id>*                        sinks,
+        const std::vector<char>*                           dirty,
+        std::unordered_map<node_id, std::any>*             cache);
 
     graph_executor_options options_;
 

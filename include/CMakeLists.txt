@@ -4,17 +4,17 @@
 # =============================================================================
 # Library/Graph — CMakeLists.txt
 #
-# Generic dependency-DAG task scheduler: build a graph of type-erased work
-# items with declared dependencies (graph_builder), then execute it in
-# parallel (graph_executor), respecting dependency order, on top of
-# Parallel (`<parallel.h>`).
+# Generic dependency-DAG task scheduler: build a graph of type-erased work items
+# with declared dependencies (graph_builder), then execute it in parallel
+# (graph_executor), respecting dependency order, on top of Parallel
+# (`<parallel.h>`).
 # =============================================================================
 cmake_minimum_required(VERSION 3.16)
 
 include(lto)
 xsigma_lto_compute_default(_lto_default PROFILE SUPPORT)
-set(GRAPH_LTO_MODE "${_lto_default}" CACHE STRING
-                                           "LTO mode for Graph: off | thin | full | ipo | auto"
+set(GRAPH_LTO_MODE "${_lto_default}"
+    CACHE STRING "LTO mode for Graph: off | thin | full | ipo | auto"
 )
 set_property(CACHE GRAPH_LTO_MODE PROPERTY STRINGS off thin full ipo auto)
 
@@ -24,38 +24,59 @@ option(GRAPH_ENABLE_EXAMPLES "Build Graph example programs" OFF)
 option(GRAPH_ENABLE_GTEST "Enable GoogleTest for Graph" ON)
 option(GRAPH_ENABLE_BENCHMARK "Enable Google Benchmark for Graph" OFF)
 
-option(GRAPH_ENABLE_ICECC "Use Icecream (icecc) distributed compiler for Graph" OFF)
+option(GRAPH_ENABLE_ICECC "Use Icecream (icecc) distributed compiler for Graph"
+       OFF
+)
 mark_as_advanced(GRAPH_ENABLE_ICECC)
 option(GRAPH_ENABLE_CACHE "Enable compiler caching for the Graph target" ON)
 mark_as_advanced(GRAPH_ENABLE_CACHE)
 option(GRAPH_ENABLE_CLANGTIDY "Enable clang-tidy static analysis for Graph" OFF)
 mark_as_advanced(GRAPH_ENABLE_CLANGTIDY)
-option(GRAPH_ENABLE_FIX "Enable clang-tidy fix-errors and fix options for Graph" OFF)
+option(GRAPH_ENABLE_FIX
+       "Enable clang-tidy fix-errors and fix options for Graph" OFF
+)
 mark_as_advanced(GRAPH_ENABLE_FIX)
 option(GRAPH_ENABLE_IWYU "Enable include-what-you-use analysis for Graph" OFF)
 mark_as_advanced(GRAPH_ENABLE_IWYU)
-option(GRAPH_ENABLE_SANITIZER "Build Graph with sanitizer support (Clang/GCC only)" OFF)
-set(GRAPH_SANITIZER_TYPE "address"
-    CACHE STRING "Sanitizer type for Graph. Options: address, undefined, thread, memory, leak"
+option(GRAPH_ENABLE_SANITIZER
+       "Build Graph with sanitizer support (Clang/GCC only)" OFF
 )
-set_property(CACHE GRAPH_SANITIZER_TYPE PROPERTY STRINGS address undefined thread memory leak)
+set(GRAPH_SANITIZER_TYPE
+    "address"
+    CACHE
+      STRING
+      "Sanitizer type for Graph. Options: address, undefined, thread, memory, leak"
+)
+set_property(
+  CACHE GRAPH_SANITIZER_TYPE PROPERTY STRINGS address undefined thread memory
+                                      leak
+)
 mark_as_advanced(GRAPH_ENABLE_SANITIZER GRAPH_SANITIZER_TYPE)
 option(GRAPH_ENABLE_SPELL "Enable check-only spell checking for Graph" OFF)
 mark_as_advanced(GRAPH_ENABLE_SPELL)
 option(GRAPH_ENABLE_VALGRIND "Execute Graph test suite with Valgrind" OFF)
 mark_as_advanced(GRAPH_ENABLE_VALGRIND)
-set(GRAPH_LINKER_CHOICE "default" CACHE STRING
-                                        "Linker for Graph: default, lld, mold, gold, lld-link"
+set(GRAPH_LINKER_CHOICE "default"
+    CACHE STRING "Linker for Graph: default, lld, mold, gold, lld-link"
 )
-set_property(CACHE GRAPH_LINKER_CHOICE PROPERTY STRINGS default lld mold gold lld-link)
+set_property(
+  CACHE GRAPH_LINKER_CHOICE PROPERTY STRINGS default lld mold gold lld-link
+)
 mark_as_advanced(GRAPH_LINKER_CHOICE)
-set(GRAPH_CACHE_BACKEND "none"
-    CACHE STRING "Compiler cache backend for Graph. Options: none, ccache, sccache, buildcache"
+set(GRAPH_CACHE_BACKEND
+    "none"
+    CACHE
+      STRING
+      "Compiler cache backend for Graph. Options: none, ccache, sccache, buildcache"
 )
-set_property(CACHE GRAPH_CACHE_BACKEND PROPERTY STRINGS none ccache sccache buildcache)
+set_property(
+  CACHE GRAPH_CACHE_BACKEND PROPERTY STRINGS none ccache sccache buildcache
+)
 mark_as_advanced(GRAPH_CACHE_BACKEND)
 
-set(GRAPH_CXX_STANDARD "20" CACHE STRING "C++ standard for Graph. Options: 20 23")
+set(GRAPH_CXX_STANDARD "20" CACHE STRING
+                                  "C++ standard for Graph. Options: 20 23"
+)
 set_property(CACHE GRAPH_CXX_STANDARD PROPERTY STRINGS 20 23)
 if(NOT GRAPH_CXX_STANDARD MATCHES "^(20|23)$")
   message(FATAL_ERROR "GRAPH_CXX_STANDARD must be one of: 20 23")
@@ -91,8 +112,12 @@ set(graph_headers "")
 set(graph_sources "")
 set(CMAKE_CXX_STANDARD ${GRAPH_CXX_STANDARD})
 
-file(GLOB_RECURSE graph_headers LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
-file(GLOB_RECURSE graph_sources LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB_RECURSE graph_headers LIST_DIRECTORIES false
+     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
+)
+file(GLOB_RECURSE graph_sources LIST_DIRECTORIES false
+     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+)
 list(FILTER graph_headers EXCLUDE REGEX ".*/Testing/.*")
 list(FILTER graph_sources EXCLUDE REGEX ".*/Testing/.*")
 
@@ -107,8 +132,8 @@ xsigma_target_apply_cache(Graph GRAPH_ENABLE_CACHE GRAPH_CACHE_BACKEND)
 xsigma_target_optional_icecc(Graph GRAPH_ENABLE_ICECC)
 
 # Graph always links Parallel::Parallel. Parallel is pure third-party
-# (ThirdParty/CMakeLists.txt) with no XSigma-library dependency of its own,
-# so this keeps Graph's dependency footprint minimal. Clients include
+# (ThirdParty/CMakeLists.txt) with no XSigma-library dependency of its own, so
+# this keeps Graph's dependency footprint minimal. Clients include
 # `<parallel.h>`.
 xsigma_add_parallel()
 set(GRAPH_DEPENDENCY_LIBS "")
@@ -120,17 +145,19 @@ if(NOT TARGET Parallel::Parallel)
   )
 endif()
 # Parallel::Parallel is a vendored in-tree, non-IMPORTED target (added via
-# xsigma_add_parallel() above) with no installable package identity of its
-# own. Referencing it unqualified in a PUBLIC link makes
-# install(EXPORT GraphTargets ...) fail with "... requires target ... that
-# is not in any export set" (same issue as Vectorization's Logging/Memory
-# dependencies; see include/CMakeLists.txt there). Wrapping it in
-# $<BUILD_INTERFACE:...> keeps this build working but drops it from
-# GraphTargets.cmake's INTERFACE_LINK_LIBRARIES for downstream consumers.
+# xsigma_add_parallel() above) with no installable package identity of its own.
+# Referencing it unqualified in a PUBLIC link makes install(EXPORT GraphTargets
+# ...) fail with "... requires target ... that is not in any export set" (same
+# issue as Vectorization's Logging/Memory dependencies; see
+# include/CMakeLists.txt there). Wrapping it in $<BUILD_INTERFACE:...> keeps
+# this build working but drops it from GraphTargets.cmake's
+# INTERFACE_LINK_LIBRARIES for downstream consumers.
 list(APPEND GRAPH_DEPENDENCY_LIBS $<BUILD_INTERFACE:Parallel::Parallel>)
 
 if(BUILD_SHARED_LIBS)
-  target_compile_definitions(Graph PUBLIC GRAPH_SHARED_DEFINE PRIVATE GRAPH_BUILDING_DLL)
+  target_compile_definitions(
+    Graph PUBLIC GRAPH_SHARED_DEFINE PRIVATE GRAPH_BUILDING_DLL
+  )
   if(COMMAND xsigma_set_target_output_directories)
     xsigma_set_target_output_directories(Graph)
   endif()
@@ -145,7 +172,8 @@ add_library(Graph::Graph ALIAS Graph)
 xsigma_module_create_filters("${CMAKE_CURRENT_SOURCE_DIR}")
 
 set_target_properties(
-  Graph PROPERTIES CXX_STANDARD ${GRAPH_CXX_STANDARD} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+  Graph PROPERTIES CXX_STANDARD ${GRAPH_CXX_STANDARD} CXX_STANDARD_REQUIRED ON
+                   CXX_EXTENSIONS OFF
 )
 
 if(MSVC)
@@ -187,8 +215,13 @@ install(
   INCLUDES
   DESTINATION include
 )
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/" DESTINATION include/Graph
-        FILES_MATCHING PATTERN "*.h" PATTERN "Testing" EXCLUDE)
+install(
+  DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/"
+  DESTINATION include/Graph
+  FILES_MATCHING
+  PATTERN "*.h"
+  PATTERN "Testing" EXCLUDE
+)
 
 install(
   EXPORT GraphTargets
@@ -201,8 +234,8 @@ install(
 # Only generated/installed for a standalone Graph build: PROJECT_VERSION
 # (consumed by write_basic_package_version_file below) reflects Graph's own
 # version only when Graph's own project() call ran (see root CMakeLists.txt).
-# When Graph is embedded via add_subdirectory(), the host project owns its
-# own packaging.
+# When Graph is embedded via add_subdirectory(), the host project owns its own
+# packaging.
 if(GRAPH_STANDALONE)
   include(CMakePackageConfigHelpers)
 
@@ -214,19 +247,19 @@ if(GRAPH_STANDALONE)
 
   write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/GraphConfigVersion.cmake"
-    VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion
+    VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion
   )
 
-  install(
-    FILES "${CMAKE_CURRENT_BINARY_DIR}/GraphConfig.cmake"
-          "${CMAKE_CURRENT_BINARY_DIR}/GraphConfigVersion.cmake"
-    DESTINATION lib/cmake/Graph
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/GraphConfig.cmake"
+                "${CMAKE_CURRENT_BINARY_DIR}/GraphConfigVersion.cmake"
+          DESTINATION lib/cmake/Graph
   )
 endif()
 
 if(GRAPH_ENABLE_TESTING)
-  add_subdirectory(${CMAKE_SOURCE_DIR}/Testing/Cxx ${CMAKE_BINARY_DIR}/Testing/Cxx)
+  add_subdirectory(
+    ${CMAKE_SOURCE_DIR}/Testing/Cxx ${CMAKE_BINARY_DIR}/Testing/Cxx
+  )
 endif()
 if(GRAPH_ENABLE_VALGRIND AND GRAPH_ENABLE_TESTING)
   xsigma_apply_valgrind_timeouts()

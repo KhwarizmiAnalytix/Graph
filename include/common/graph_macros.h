@@ -10,8 +10,7 @@
 #error GRAPH requires MSVC 19.29 or newer for C++20 support
 #endif
 
-#if !defined(__clang__) && defined(__GNUC__) && \
-    (__GNUC__ < 10)
+#if !defined(__clang__) && defined(__GNUC__) && (__GNUC__ < 10)
 #error GRAPH requires GCC 10 or newer for C++20 support
 #endif
 

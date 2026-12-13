@@ -29,42 +29,42 @@ namespace graph
 namespace graph_passes
 {
 /**
-     * @brief Marks every node that is one of `sinks` or a (transitive)
-     * dependency of one.
-     *
-     * Returns a per-node flag vector indexed by node_id. This is the DCE
-     * reachability set: nodes not marked are dead with respect to the
-     * requested outputs and can be skipped or dropped.
-     */
+ * @brief Marks every node that is one of `sinks` or a (transitive)
+ * dependency of one.
+ *
+ * Returns a per-node flag vector indexed by node_id. This is the DCE
+ * reachability set: nodes not marked are dead with respect to the
+ * requested outputs and can be skipped or dropped.
+ */
 GRAPH_API std::vector<char> ancestor_set(
     const dependency_graph& g, const std::vector<node_id>& sinks);
 
 /**
-     * @brief Computes, for each node, how many of its successors are in
-     * `scheduled` -- i.e. how many consumers its result still has in a run
-     * restricted to that set.
-     *
-     * The executor uses this for liveness: a node's result slot can be
-     * released once this many of its consumers have read it. Nodes not in
-     * `scheduled` get 0.
-     */
+ * @brief Computes, for each node, how many of its successors are in
+ * `scheduled` -- i.e. how many consumers its result still has in a run
+ * restricted to that set.
+ *
+ * The executor uses this for liveness: a node's result slot can be
+ * released once this many of its consumers have read it. Nodes not in
+ * `scheduled` get 0.
+ */
 GRAPH_API std::vector<std::uint32_t> consumer_counts(
     const dependency_graph& g, const std::vector<char>& scheduled);
 
 /**
-     * @brief Produces a new graph containing only the ancestors of `sinks`,
-     * with node ids remapped densely.
-     *
-     * The dead branches (nodes no sink depends on) are dropped. `old_to_new`
-     * receives the id remapping, sized g.node_count(), with
-     * old_to_new[old_id] == the new id for kept nodes and npos for dropped
-     * ones. Node work, names, and dependency input order are preserved by
-     * rebuilding through graph_builder; critical-path priorities are
-     * recomputed on the pruned edge set.
-     *
-     * Returns nullptr (and leaves old_to_new empty) if any sink id is out
-     * of range.
-     */
+ * @brief Produces a new graph containing only the ancestors of `sinks`,
+ * with node ids remapped densely.
+ *
+ * The dead branches (nodes no sink depends on) are dropped. `old_to_new`
+ * receives the id remapping, sized g.node_count(), with
+ * old_to_new[old_id] == the new id for kept nodes and npos for dropped
+ * ones. Node work, names, and dependency input order are preserved by
+ * rebuilding through graph_builder; critical-path priorities are
+ * recomputed on the pruned edge set.
+ *
+ * Returns nullptr (and leaves old_to_new empty) if any sink id is out
+ * of range.
+ */
 GRAPH_API std::shared_ptr<dependency_graph> prune_to_sinks(
     const dependency_graph& g, const std::vector<node_id>& sinks, std::vector<node_id>& old_to_new);
 

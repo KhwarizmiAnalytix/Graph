@@ -41,8 +41,7 @@ std::shared_ptr<dependency_graph> build_layered_graph(int layers, int width)
         layer_ids[l].reserve(width);
         for (int w = 0; w < width; ++w)
         {
-            const node_id id = builder.add_node(
-                "L" + std::to_string(l) + "_N" + std::to_string(w),
+            const node_id id = builder.add_node("L" + std::to_string(l) + "_N" + std::to_string(w),
                 [](const std::vector<std::any>& inputs) -> std::any
                 {
                     int sum = 0;
@@ -83,8 +82,7 @@ std::shared_ptr<dependency_graph> build_independent_graph(int count)
     graph_builder builder;
     for (int i = 0; i < count; ++i)
     {
-        builder.add_node(
-            "n" + std::to_string(i),
+        builder.add_node("n" + std::to_string(i),
             [i](const std::vector<std::any>&) -> std::any { return i * i; });
     }
     std::shared_ptr<dependency_graph> g;
@@ -169,17 +167,17 @@ static void BM_Graph_RunTo_PrunedHalf(benchmark::State& state)
         {
             for (int w = 0; w < 4; ++w)
             {
-                const node_id id = builder.add_node(
-                    "L" + std::to_string(l) + "_N" + std::to_string(w),
-                    [](const std::vector<std::any>& inputs) -> std::any
-                    {
-                        int sum = 0;
-                        for (const auto& in : inputs)
+                const node_id id =
+                    builder.add_node("L" + std::to_string(l) + "_N" + std::to_string(w),
+                        [](const std::vector<std::any>& inputs) -> std::any
                         {
-                            sum += std::any_cast<int>(in);
-                        }
-                        return sum + 1;
-                    });
+                            int sum = 0;
+                            for (const auto& in : inputs)
+                            {
+                                sum += std::any_cast<int>(in);
+                            }
+                            return sum + 1;
+                        });
                 layers[l].push_back(id);
             }
         }
@@ -199,17 +197,17 @@ static void BM_Graph_RunTo_PrunedHalf(benchmark::State& state)
         {
             for (int w = 0; w < 4; ++w)
             {
-                const node_id id = builder.add_node(
-                    "D" + std::to_string(l) + "_N" + std::to_string(w),
-                    [](const std::vector<std::any>& inputs) -> std::any
-                    {
-                        int sum = 0;
-                        for (const auto& in : inputs)
+                const node_id id =
+                    builder.add_node("D" + std::to_string(l) + "_N" + std::to_string(w),
+                        [](const std::vector<std::any>& inputs) -> std::any
                         {
-                            sum += std::any_cast<int>(in);
-                        }
-                        return sum + 1;
-                    });
+                            int sum = 0;
+                            for (const auto& in : inputs)
+                            {
+                                sum += std::any_cast<int>(in);
+                            }
+                            return sum + 1;
+                        });
                 dead[l].push_back(id);
             }
         }
@@ -270,11 +268,9 @@ static void BM_Graph_Incremental_OneDirtySource(benchmark::State& state)
         graph_builder builder;
         for (int i = 0; i < 64; ++i)
         {
-            const node_id src = builder.add_node(
-                "src" + std::to_string(i),
+            const node_id src  = builder.add_node("src" + std::to_string(i),
                 [](const std::vector<std::any>&) -> std::any { return 1; });
-            const node_id sink = builder.add_node(
-                "sink" + std::to_string(i),
+            const node_id sink = builder.add_node("sink" + std::to_string(i),
                 [](const std::vector<std::any>& in) -> std::any
                 { return std::any_cast<int>(in[0]) + 1; });
             builder.depends_on(sink, src);

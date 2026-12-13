@@ -50,8 +50,7 @@ graph_status graph_builder::build(std::shared_ptr<dependency_graph>& out) const
     {
         if (edge.node_ >= count || edge.dependency_ >= count)
         {
-            return graph_status::failure(
-                graph_build_status_code::unknown_node_reference,
+            return graph_status::failure(graph_build_status_code::unknown_node_reference,
                 "depends_on() referenced a node id outside the graph");
         }
         successors[edge.dependency_].push_back(edge.node_);
@@ -90,8 +89,7 @@ graph_status graph_builder::build(std::shared_ptr<dependency_graph>& out) const
 
     if (topological_order.size() != count)
     {
-        return graph_status::failure(
-            graph_build_status_code::cycle_detected,
+        return graph_status::failure(graph_build_status_code::cycle_detected,
             "graph_builder::build(): dependency edges contain a cycle");
     }
 
@@ -99,8 +97,7 @@ graph_status graph_builder::build(std::shared_ptr<dependency_graph>& out) const
     built_nodes.reserve(count);
     for (node_id id = 0; id < count; ++id)
     {
-        built_nodes.push_back(dependency_graph::node{
-            nodes_[id].name_,
+        built_nodes.push_back(dependency_graph::node{nodes_[id].name_,
             nodes_[id].work_,
             std::move(successors[id]),
             std::move(dependencies[id])});
@@ -139,13 +136,11 @@ graph_status graph_builder::build(std::shared_ptr<dependency_graph>& out) const
     // already final when its predecessors are visited.
     std::vector<std::uint32_t> priority(count, 1);
     // Reverse topological order (C++17: std::ranges::reverse_view is C++20).
-    std::for_each(
-        topological_order.rbegin(),
+    std::for_each(topological_order.rbegin(),
         topological_order.rend(),
         [&](const node_id id)
         {
-            priority[id] = std::accumulate(
-                built_nodes[id].successors_.begin(),
+            priority[id] = std::accumulate(built_nodes[id].successors_.begin(),
                 built_nodes[id].successors_.end(),
                 std::uint32_t{1},
                 [&](std::uint32_t current, const node_id target)
@@ -159,8 +154,7 @@ graph_status graph_builder::build(std::shared_ptr<dependency_graph>& out) const
         version[id] = nodes_[id].version_;
     }
 
-    out = std::shared_ptr<dependency_graph>(new dependency_graph(
-        std::move(built_nodes),
+    out = std::shared_ptr<dependency_graph>(new dependency_graph(std::move(built_nodes),
         std::move(topological_order),
         std::move(succ_offsets),
         std::move(succ),

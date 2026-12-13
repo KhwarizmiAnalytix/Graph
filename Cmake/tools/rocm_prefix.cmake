@@ -12,9 +12,9 @@
 
 include_guard(GLOBAL)
 
-# Prepend a real ROCm SDK root to CMAKE_PREFIX_PATH and correct HIP_PATH/ROCM_PATH
-# when they point at /usr. Idempotent. Safe to call from Profiler (configured
-# before Memory) as well as Library/Memory/Cmake/hip.cmake.
+# Prepend a real ROCm SDK root to CMAKE_PREFIX_PATH and correct
+# HIP_PATH/ROCM_PATH when they point at /usr. Idempotent. Safe to call from
+# Profiler (configured before Memory) as well as Library/Memory/Cmake/hip.cmake.
 macro(xsigma_setup_rocm_prefix)
   if(NOT XSIGMA_ROCM_PREFIX)
     set(_xsigma_rocm_roots)
@@ -57,9 +57,11 @@ macro(xsigma_setup_rocm_prefix)
       endif()
       message(STATUS "XSigma: ROCm/HIP SDK root: ${_xsigma_rocm_found}")
       # hip-config.cmake looks at AMDGPU_TARGETS / GPU_TARGETS, not only
-      # CMAKE_HIP_ARCHITECTURES. Without these, it falls back to gfx906 and
-      # may inject --offload-arch into host CXX flags.
-      if(CMAKE_HIP_ARCHITECTURES AND NOT CMAKE_HIP_ARCHITECTURES STREQUAL "native")
+      # CMAKE_HIP_ARCHITECTURES. Without these, it falls back to gfx906 and may
+      # inject --offload-arch into host CXX flags.
+      if(CMAKE_HIP_ARCHITECTURES AND NOT CMAKE_HIP_ARCHITECTURES STREQUAL
+                                     "native"
+      )
         if(NOT AMDGPU_TARGETS)
           set(AMDGPU_TARGETS "${CMAKE_HIP_ARCHITECTURES}")
         endif()
