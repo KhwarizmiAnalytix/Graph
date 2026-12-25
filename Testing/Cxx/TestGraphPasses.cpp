@@ -588,7 +588,8 @@ TEST(KeyedGraphBuilder, key_version_stamps_and_reads_back)
             node_work&   out_work) -> graph_status
     {
         out_name = key;
-        out_work = [key](const std::vector<std::any>&) -> std::any { return key; };
+        out_work = [value = std::string(key)](const std::vector<std::any>&) -> std::any
+        { return value; };
         return graph_status::success();
     };
 

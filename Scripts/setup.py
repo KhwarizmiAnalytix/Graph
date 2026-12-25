@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
@@ -27,21 +26,21 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 try:
     import colorama
-    from colorama import Fore, Style
 
     colorama.init()
+    COLOR_BLUE = colorama.Fore.BLUE
+    COLOR_GREEN = colorama.Fore.GREEN
+    COLOR_RED = colorama.Fore.RED
+    COLOR_WHITE = colorama.Fore.WHITE
+    COLOR_YELLOW = colorama.Fore.YELLOW
+    COLOR_RESET = colorama.Style.RESET_ALL
 except ImportError:  # Windows CLI smoke and some CI jobs skip pip install
-
-    class Fore:  # pylint: disable=too-few-public-methods
-        BLUE = CYAN = GREEN = YELLOW = RED = WHITE = ""
-
-    class Style:  # pylint: disable=too-few-public-methods
-        RESET_ALL = ""
-
+    COLOR_BLUE = COLOR_GREEN = COLOR_RED = COLOR_WHITE = COLOR_YELLOW = ""
+    COLOR_RESET = ""
 
 from helpers import (
     build as build_helper,
@@ -63,7 +62,7 @@ class ErrorLogger:
         self.log_file = (
             self.log_dir / f"graph_build_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
         )
-        self.errors = []
+        self.errors: list[dict[str, Any]] = []
 
     def log_error(
         self,
@@ -106,7 +105,7 @@ class SummaryReporter:
     """Generate and display summary reports for various analysis tools."""
 
     def __init__(self) -> None:
-        self.reports = {}
+        self.reports: dict[str, dict[str, Any]] = {}
 
     def add_cppcheck_report(self, log_file: str, exit_code: int) -> None:
         if not os.path.exists(log_file):
@@ -257,7 +256,7 @@ class SummaryReporter:
             self._display_tool_summary(tool, report)
         print_status("=" * 80, "INFO")
 
-    def _display_tool_summary(self, tool: str, report: dict) -> None:
+    def _display_tool_summary(self, tool: str, report: dict[str, Any]) -> None:
         tool_name = tool.upper()
         if report["status"] == "not_run":
             print_status(f"{tool_name}: Not executed", "INFO")
@@ -306,15 +305,11 @@ class SummaryReporter:
                 else "ERROR",
             )
             if report.get("total_functions", 0) > 0:
-                print_status(
-                    f"Function Coverage: {report.get('function_coverage_percent', 0.0):.2f}%",
-                    "INFO",
-                )
+                function_percent = report.get("function_coverage_percent", 0.0)
+                print_status(f"Function Coverage: {function_percent:.2f}%", "INFO")
             if report.get("total_regions", 0) > 0:
-                print_status(
-                    f"Region Coverage:   {report.get('region_coverage_percent', 0.0):.2f}%",
-                    "INFO",
-                )
+                region_percent = report.get("region_coverage_percent", 0.0)
+                print_status(f"Region Coverage:   {region_percent:.2f}%", "INFO")
             report_file = report.get("report_file", "")
             if report_file:
                 report_dir = os.path.dirname(report_file)
@@ -386,7 +381,8 @@ def check_xcode_availability() -> bool:
         )
         if "command line tools instance" in stderr_output:
             print_status(
-                "Xcode Command Line Tools found, but full Xcode is required for Xcode generator",
+                "Xcode Command Line Tools found, but full Xcode is required "
+                "for Xcode generator",
                 "WARNING",
             )
         else:
@@ -402,16 +398,16 @@ def check_xcode_availability() -> bool:
 
 def print_status(message: str, status: str = "INFO", end: str = "\n") -> None:
     status_colors = {
-        "INFO": Fore.BLUE,
-        "SUCCESS": Fore.GREEN,
-        "ERROR": Fore.RED,
-        "WARNING": Fore.YELLOW,
+        "INFO": COLOR_BLUE,
+        "SUCCESS": COLOR_GREEN,
+        "ERROR": COLOR_RED,
+        "WARNING": COLOR_YELLOW,
     }
-    color = status_colors.get(status, Fore.WHITE)
-    print(f"{color}[{status}]{Style.RESET_ALL} {message}", end=end)
+    color = status_colors.get(status, COLOR_WHITE)
+    print(f"{color}[{status}]{COLOR_RESET} {message}", end=end)
 
 
-def debug_print(message) -> None:
+def debug_print(message: str) -> None:
     if DEBUG_FLAG:
         print(message)
 
@@ -428,7 +424,7 @@ class GraphFlags:
     OFF = "OFF"
     ON = "ON"
 
-    def __init__(self, arg_list) -> None:
+    def __init__(self, arg_list: list[str]) -> None:
         self.requested_build_type = next(
             (
                 cli_helper.canonical_build_type(arg)
@@ -482,7 +478,8 @@ class GraphFlags:
             "sanitizer type: address, undefined, thread, memory, leak",
             "enable check-only spell checking",
             "execute the test suite under Valgrind",
-            "linker: --linker.default, --linker.mold, --linker.lld, --linker.gold, --linker.lld-link",
+            "linker: --linker.default, --linker.mold, --linker.lld, --linker.gold, "
+            "--linker.lld-link",
             "enable code coverage instrumentation",
             "C++ standard: cxx20 or cxx23",
             "LTO mode: off | thin | full | ipo | auto (bare 'lto' = auto)",
@@ -515,7 +512,7 @@ class GraphFlags:
             # CMakeLists.txt option consumes it (avoid an unused-var warning).
         }
 
-    def __fill_option_flags(self, arg_list) -> None:
+    def __fill_option_flags(self, arg_list: list[str]) -> None:
         debug_print("Fill option flags")
         self.__set_default_flags()
         self.__process_arg_list(arg_list)
@@ -525,7 +522,8 @@ class GraphFlags:
         self.__value = dict.fromkeys(self.__key, self.OFF)
         self.__value.update(
             {
-                "static": self.ON,  # BUILD_SHARED_LIBS default is ON, so static=ON means "shared"
+                # BUILD_SHARED_LIBS default is ON, so static=ON means "shared"
+                "static": self.ON,
                 "test": self.ON,  # GRAPH_ENABLE_TESTING default ON
                 "gtest": self.ON,  # GRAPH_ENABLE_GTEST default ON
                 "cache": self.ON,  # GRAPH_ENABLE_CACHE default ON
@@ -537,7 +535,7 @@ class GraphFlags:
             }
         )
 
-    def __process_arg_list(self, arg_list) -> None:
+    def __process_arg_list(self, arg_list: list[str]) -> None:
         sanitizer_list = ["address", "undefined", "thread", "memory", "leak"]
         cxx_std_list = ["cxx20", "cxx23"]
         cache_type_list = ["none", "ccache", "sccache", "buildcache"]
@@ -570,7 +568,8 @@ class GraphFlags:
                     print_status(f"LTO mode: {lto_mode}", "INFO")
                 else:
                     print_status(
-                        f"Unknown LTO mode '{lto_mode}'. Valid options: {', '.join(lto_modes)}",
+                        f"Unknown LTO mode '{lto_mode}'. "
+                        f"Valid options: {', '.join(lto_modes)}",
                         "ERROR",
                     )
                     sys.exit(1)
@@ -581,9 +580,9 @@ class GraphFlags:
                     self.builder_suffix += f"_linker_{linker_value}"
                     print_status(f"Setting linker to {linker_value}", "INFO")
                 else:
+                    linkers = ", ".join(n for n in linker_list if n != "default")
                     print_status(
-                        f"Unknown linker '{linker_value}'. Valid options: "
-                        f"{', '.join(name for name in linker_list if name != 'default')}",
+                        f"Unknown linker '{linker_value}'. Valid options: {linkers}",
                         "ERROR",
                     )
                     sys.exit(1)
@@ -595,8 +594,8 @@ class GraphFlags:
                 std_version = arg[3:]  # Remove "cxx" prefix
                 self.__value["cxxstd"] = std_version
                 print_status(f"Setting C++ standard to C++{std_version}", "INFO")
-            elif re.match(r"^c\+\+(\d+)$", arg.lower()):
-                std_version = re.match(r"^c\+\+(\d+)$", arg.lower()).group(1)
+            elif match := re.match(r"^c\+\+(\d+)$", arg.lower()):
+                std_version = match.group(1)
                 self.__value["cxxstd"] = std_version
                 print_status(f"Setting C++ standard to C++{std_version}", "INFO")
             elif arg in self.__key:
@@ -628,7 +627,8 @@ class GraphFlags:
             and self.__value.get("test") != self.ON
         ):
             print_status(
-                "Coverage enabled but testing is disabled - enabling tests automatically.",
+                "Coverage enabled but testing is disabled - "
+                "enabling tests automatically.",
                 "WARNING",
             )
             self.__value["test"] = self.ON
@@ -638,27 +638,32 @@ class GraphFlags:
             and importlib.util.find_spec("coverage_tool") is None
         ):
             print_status(
-                "coverage-tool is not installed. Install with: pip install coverage-tool",
+                "coverage-tool is not installed. "
+                "Install with: pip install coverage-tool",
                 "ERROR",
             )
             sys.exit(1)
 
         if self.__value.get("spell") == self.ON:
             print_status(
-                "SPELL CHECKING ENABLED: Automatic spelling corrections will be applied during build!",
+                "SPELL CHECKING ENABLED: Automatic spelling corrections will be "
+                "applied during build!",
                 "WARNING",
             )
             print_status(
-                "Ensure you have committed your changes before building with this option.",
+                "Ensure you have committed your changes before building "
+                "with this option.",
                 "WARNING",
             )
 
     @staticmethod
-    def find_case_insensitive(element, lst):
+    def find_case_insensitive(element: str, lst: list[str]) -> Optional[str]:
         element_lower = element.lower()
         return next((item for item in lst if element_lower == item.lower()), None)
 
-    def create_cmake_flags(self, cmake_cmd_flags, build_enum, system):
+    def create_cmake_flags(
+        self, cmake_cmd_flags: list[str], build_enum: str, system: str
+    ) -> str:
         debug_print("Create cmake flags")
         del (
             system
@@ -690,16 +695,16 @@ class GraphFlags:
         for key, description in zip(self.__key, self.__description):
             print(f"{key:<20}{description}")
 
-    def is_coverage(self):
+    def is_coverage(self) -> bool:
         return self.__value["coverage"] == self.ON
 
-    def is_valgrind(self):
+    def is_valgrind(self) -> bool:
         return self.__value["valgrind"] == self.ON
 
-    def is_cppcheck(self):
+    def is_cppcheck(self) -> bool:
         return self.__value["cppcheck"] == self.ON
 
-    def get_sanitizer_type(self):
+    def get_sanitizer_type(self) -> Optional[str]:
         if self.__value.get("sanitizer") == self.ON:
             return self.__value.get("sanitizer_enum")
         return None
@@ -708,7 +713,7 @@ class GraphFlags:
 class GraphConfiguration:
     """Drives config/build/test/coverage for Graph from parsed dotted-token args."""
 
-    def __init__(self, args_list) -> None:
+    def __init__(self, args_list: list[str]) -> None:
         self.source_path = Path(__file__).resolve().parents[1]
         missing_deps = check_dependencies()
         if missing_deps:
@@ -756,11 +761,11 @@ class GraphConfiguration:
         self.__compiler_user_specified = False
         print(f"================= {self.__value['system']} platform =================")
 
-    def __fill_compilation_flags(self, args_list) -> None:
+    def __fill_compilation_flags(self, args_list: list[str]) -> None:
         for arg in args_list:
             self.__process_arg(arg)
 
-    def __process_arg(self, arg) -> None:
+    def __process_arg(self, arg: str) -> None:
         if arg == "ninja":
             self.__set_ninja_flags()
         elif arg == "xcode":
@@ -802,20 +807,20 @@ class GraphConfiguration:
                 print_status("Xcode generator is only available on macOS", "WARNING")
             self.__set_ninja_flags()
 
-    def __is_clang_compiler(self, arg):
+    def __is_clang_compiler(self, arg: str) -> bool:
         return "clang" in arg and arg not in ["clang-cl", "clangtidy"]
 
-    def __set_clang_compiler(self, arg) -> None:
+    def __set_clang_compiler(self, arg: str) -> None:
         self.__value["cmake_c_compiler"] = f"-DCMAKE_C_COMPILER={arg}"
         self.__value["cmake_cxx_compiler"] = (
             f"-DCMAKE_CXX_COMPILER={arg.replace('clang', 'clang++')}"
         )
         self.__compiler_user_specified = True
 
-    def __is_gcc_compiler(self, arg):
+    def __is_gcc_compiler(self, arg: str) -> bool:
         return ("gcc" in arg or "g++" in arg) and arg not in ["cppcheck"]
 
-    def __set_gcc_compiler(self, arg) -> None:
+    def __set_gcc_compiler(self, arg: str) -> None:
         if "g++" in arg:
             self.__value["cmake_cxx_compiler"] = f"-DCMAKE_CXX_COMPILER={arg}"
             self.__value["cmake_c_compiler"] = (
@@ -828,13 +833,13 @@ class GraphConfiguration:
             )
         self.__compiler_user_specified = True
 
-    def __is_visual_studio(self, arg):
+    def __is_visual_studio(self, arg: str) -> bool:
         return (
             arg in ["vs17", "vs19", "vs22", "vs26"]
             and self.__value["system"] == "Windows"
         )
 
-    def __set_visual_studio(self, arg) -> None:
+    def __set_visual_studio(self, arg: str) -> None:
         vs_versions = {
             "vs17": ("Visual Studio 15 2017 Win64", "build_vs17"),
             "vs19": ("Visual Studio 16 2019", "build_vs19"),
@@ -854,12 +859,12 @@ class GraphConfiguration:
         self.__value["arg_cmake_verbose"] = "--loglevel=VERBOSE"
         self.__value["verbosity"] = "-VV"
 
-    def config(self, source_path, build_path) -> Optional[int]:
+    def config(self, source_path: str, build_path: str) -> int:
         if self.__value["config"] != "config":
             return 0
         print_status("Configuring build...", "INFO")
         try:
-            cmake_flags = []
+            cmake_flags: list[str] = []
             self.__value["build_enum"] = self.__graph_flags.create_cmake_flags(
                 cmake_flags, self.__value["build_enum"], self.__value["system"]
             )
@@ -887,8 +892,9 @@ class GraphConfiguration:
             self.error_logger.log_error("cmake", str(e), "Configuring the build system")
             print_status(f"Configuration failed: {e}", "ERROR")
             sys.exit(1)
+        return 0
 
-    def build(self) -> Optional[int]:
+    def build(self) -> int:
         if self.__value["build"] != "build":
             return 0
         print_status("Building project...", "INFO")
@@ -908,8 +914,9 @@ class GraphConfiguration:
             self.error_logger.log_error("build", str(e), "Building the project")
             print_status(f"Build failed: {e}", "ERROR")
             sys.exit(1)
+        return 0
 
-    def cppcheck(self, source_path, build_path):
+    def cppcheck(self, source_path: str, build_path: str) -> int:
         if self.__value["build"] != "build" or not self.__graph_flags.is_cppcheck():
             return 0
         print_status("Starting static code analysis with cppcheck...", "INFO")
@@ -946,7 +953,7 @@ class GraphConfiguration:
             print_status(f"Unexpected error during cppcheck execution: {e}", "ERROR")
             return 1
 
-    def test(self, source_path, build_path):
+    def test(self, source_path: str, build_path: str) -> int:
         if self.__value["test"] != "test":
             return 0
         if self.__graph_flags.is_valgrind():
@@ -965,7 +972,7 @@ class GraphConfiguration:
             source_path=source_path,
         )
 
-    def coverage(self, source_path, build_path) -> int:
+    def coverage(self, source_path: str, build_path: str) -> int:
         if self.__value["build"] != "build" or not self.__graph_flags.is_coverage():
             return 0
         print_status(
@@ -975,7 +982,8 @@ class GraphConfiguration:
             from coverage_tool import get_coverage
         except ImportError:
             print_status(
-                "coverage-tool is not installed. Install with: pip install coverage-tool",
+                "coverage-tool is not installed. "
+                "Install with: pip install coverage-tool",
                 "ERROR",
             )
             return 1
@@ -998,16 +1006,16 @@ class GraphConfiguration:
     def __shell_flag(self) -> bool:
         return False
 
-    def move_to_build_folder(self):
+    def move_to_build_folder(self) -> str:
         build_folder = self.source_path / self.__value["build_folder"]
         build_folder.mkdir(parents=True, exist_ok=True)
         os.chdir(build_folder)
         return str(build_folder)
 
 
-def parse_args(args):
+def parse_args(args: list[str]) -> list[str]:
     """Parse command line arguments, handling dotted-flag notation first."""
-    processed_args = []
+    processed_args: list[str] = []
     for arg in args:
         if arg.startswith("--sanitizer."):
             sanitizer_type = arg.split(".", 1)[1].lower()
@@ -1016,7 +1024,8 @@ def parse_args(args):
                 processed_args.extend(["sanitizer", sanitizer_type])
             else:
                 print_status(
-                    f"Invalid sanitizer type: {sanitizer_type}. Valid options: {', '.join(valid_sanitizers)}",
+                    f"Invalid sanitizer type: {sanitizer_type}. "
+                    f"Valid options: {', '.join(valid_sanitizers)}",
                     "ERROR",
                 )
                 sys.exit(1)
@@ -1027,7 +1036,8 @@ def parse_args(args):
                 processed_args.append(f"lto.{lto_mode}")
             else:
                 print_status(
-                    f"Invalid LTO mode '{lto_mode}'. Valid options: {', '.join(valid_lto_modes)}",
+                    f"Invalid LTO mode '{lto_mode}'. "
+                    f"Valid options: {', '.join(valid_lto_modes)}",
                     "ERROR",
                 )
                 sys.exit(1)
@@ -1036,7 +1046,8 @@ def parse_args(args):
         elif re.search(r"[/\\]", arg) and re.search(
             r"[Cc]lang|[Gg][Cc][Cc]|[Gg]\+\+", arg
         ):
-            # Compiler path argument (e.g. C:/msys64/mingw64/bin/clang.exe) — pass through verbatim.
+            # Compiler path argument (e.g. C:/msys64/mingw64/bin/clang.exe) — pass
+            # through verbatim.
             processed_args.append(arg)
         else:
             for part in re.split(r"\.|\ ", arg.lower()):
@@ -1135,10 +1146,8 @@ def main() -> None:
 
             compilation_calc.summary_reporter.display_summary()
             if compilation_calc.error_logger.has_errors():
-                print_status(
-                    f"Error log available at: {compilation_calc.error_logger.get_log_file_path()}",
-                    "INFO",
-                )
+                log_path = compilation_calc.error_logger.get_log_file_path()
+                print_status(f"Error log available at: {log_path}", "INFO")
 
         except SystemExit:
             compilation_calc.summary_reporter.display_summary()

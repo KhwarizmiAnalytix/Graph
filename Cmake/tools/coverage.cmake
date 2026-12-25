@@ -70,13 +70,13 @@ elseif(MSVC)
   if(NOT CMAKE_PDB_OUTPUT_DIRECTORY)
     set(CMAKE_PDB_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
   endif()
-  message(
-    STATUS
-      "MSVC coverage: /Zi + /DEBUG added to Release flags; PDBs → ${CMAKE_PDB_OUTPUT_DIRECTORY}"
+  message(STATUS "MSVC coverage: /Zi + /DEBUG added to Release flags; PDBs → "
+                 "${CMAKE_PDB_OUTPUT_DIRECTORY}"
   )
 else()
   message(
     WARNING
-      " Code coverage for compiler ${CMAKE_CXX_COMPILER_ID} is unsupported natively. "
+      " Code coverage for compiler ${CMAKE_CXX_COMPILER_ID} is unsupported "
+      "natively. "
   )
 endif()

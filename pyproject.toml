@@ -4,6 +4,11 @@ version = "1.0.0"
 description = "Standalone C++ dependency-DAG task scheduler"
 license = "PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial"
 
+[project.optional-dependencies]
+# Optional extras of Scripts/setup.py and Scripts/setup_bazel.py: coloured status
+# lines and the coverage report. Both scripts run without them.
+scripts = ["colorama>=0.4", "coverage-tool>=2026.12"]
+
 [tool.ruff]
 line-length = 88
 target-version = "py312"

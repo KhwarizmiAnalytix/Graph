@@ -4,6 +4,7 @@
 #pragma once
 
 #include <any>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -20,7 +21,7 @@ using node_id = std::size_t;
 using node_work = std::function<std::any(const std::vector<std::any>& inputs)>;
 
 /// Outcome of graph_builder::build().
-enum class graph_build_status_code
+enum class graph_build_status_code : std::uint8_t
 {
     ok,
     cycle_detected,
@@ -64,7 +65,7 @@ private:
 };
 
 /// Outcome of graph_executor::run().
-enum class graph_execution_status_code
+enum class graph_execution_status_code : std::uint8_t
 {
     ok,
     node_failed,

@@ -1,12 +1,11 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-# FindEnzyme.cmake
+# FindENZYME.cmake
 # ----------------
 # Locate the Enzyme AD LLVM/clang plugin (LLDEnzyme / ClangEnzyme / LLVMEnzyme).
 #
-# Use with module mode (default for this name): find_package(Enzyme [REQUIRED]
-# [QUIET])
+# Use with module mode: find_package(ENZYME [REQUIRED] [QUIET])
 #
 # CMAKE_MODULE_PATH must include the directory containing this file (e.g.
 # Cmake/packages). CONFIG mode: use EnzymeConfig.cmake in the same directory,
@@ -16,18 +15,27 @@
 # Input cache variable (XSigma defines it in enzyme.cmake before find_package):
 # ENZYME_PLUGIN_PATH - Optional explicit path to the plugin (.so/.dylib/.dll)
 #
-# Result variables: Enzyme_FOUND Enzyme_PLUGIN_LIBRARY - Path to the Enzyme
-# plugin shared library
+# Result variables: ENZYME_FOUND Enzyme_FOUND Enzyme_PLUGIN_LIBRARY - Path to
+# the Enzyme plugin shared library
 #
 # Legacy compatibility (set when Enzyme_FOUND): ENZYME_PLUGIN_LIBRARY
 
 include(FindPackageHandleStandardArgs)
 
+# EnzymeConfig.cmake includes this file for find_package(Enzyme CONFIG), which
+# passes its options under the other spelling.
+foreach(_enzyme_option QUIETLY REQUIRED)
+  if(DEFINED Enzyme_FIND_${_enzyme_option})
+    set(ENZYME_FIND_${_enzyme_option} "${Enzyme_FIND_${_enzyme_option}}")
+  endif()
+endforeach()
+unset(_enzyme_option)
+
 set(Enzyme_PLUGIN_LIBRARY "Enzyme_PLUGIN_LIBRARY-NOTFOUND")
 
 if(ENZYME_PLUGIN_PATH AND EXISTS "${ENZYME_PLUGIN_PATH}")
   set(Enzyme_PLUGIN_LIBRARY "${ENZYME_PLUGIN_PATH}")
-  if(NOT Enzyme_FIND_QUIETLY)
+  if(NOT ENZYME_FIND_QUIETLY)
     message(
       STATUS "Using user-specified Enzyme plugin: ${Enzyme_PLUGIN_LIBRARY}"
     )
@@ -66,7 +74,7 @@ else()
                "${CMAKE_CXX_COMPILER_VERSION}"
   )
 
-  if(NOT Enzyme_FIND_QUIETLY)
+  if(NOT ENZYME_FIND_QUIETLY)
     message(STATUS "Searching for Enzyme plugin...")
     message(STATUS "  Compiler version: ${CMAKE_CXX_COMPILER_VERSION}")
     message(STATUS "  LLVM major version: ${_llvm_major_version}")
@@ -134,19 +142,20 @@ else()
 
   if(_found_enzyme_files)
     list(GET _found_enzyme_files 0 Enzyme_PLUGIN_LIBRARY)
-    if(NOT Enzyme_FIND_QUIETLY)
+    if(NOT ENZYME_FIND_QUIETLY)
       message(STATUS "  Found candidates: ${_found_enzyme_files}")
       message(STATUS "  Result: ${Enzyme_PLUGIN_LIBRARY}")
       message(STATUS "Found Enzyme plugin: ${Enzyme_PLUGIN_LIBRARY}")
     endif()
-  elseif(NOT Enzyme_FIND_QUIETLY)
+  elseif(NOT ENZYME_FIND_QUIETLY)
     message(STATUS "  Result: ")
   endif()
 endif()
 
 find_package_handle_standard_args(
-  Enzyme FOUND_VAR Enzyme_FOUND REQUIRED_VARS Enzyme_PLUGIN_LIBRARY
+  ENZYME REQUIRED_VARS Enzyme_PLUGIN_LIBRARY NAME_MISMATCHED
 )
+set(Enzyme_FOUND "${ENZYME_FOUND}")
 
 if(Enzyme_FOUND)
   set(ENZYME_PLUGIN_LIBRARY "${Enzyme_PLUGIN_LIBRARY}"
@@ -232,9 +241,11 @@ if(Enzyme_FOUND AND WIN32)
   if(NOT _enzyme_version_ok OR NOT _enzyme_abi_ok)
     if(NOT _enzyme_version_ok)
       set(_enzyme_mismatch_reason
-          "DLL version mismatch: ClangEnzyme-${_enzyme_dll_major}.dll was built\n"
+          "DLL version mismatch: ClangEnzyme-${_enzyme_dll_major}.dll was "
+          "built\n"
           "against LLVM ${_enzyme_dll_major}, but the active compiler is\n"
-          "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (LLVM ${_enzyme_compiler_major}).\n"
+          "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION} (LLVM "
+          "${_enzyme_compiler_major}).\n"
       )
     else()
       set(_enzyme_mismatch_reason
@@ -248,9 +259,9 @@ if(Enzyme_FOUND AND WIN32)
     message(
       WARNING
         "\n"
-        "================================================================================\n"
+        "================================================================\n"
         "WARNING: Enzyme plugin is incompatible with the active compiler\n"
-        "================================================================================\n"
+        "================================================================\n"
         "\n"
         ${_enzyme_mismatch_reason}
         "\n"
@@ -258,8 +269,10 @@ if(Enzyme_FOUND AND WIN32)
         "\n"
         "Option A — Use the MSYS2/MinGW64 Ninja build (already works):\n"
         "   python setup.py config.build.test.ninja.enzyme\n"
-        "   The installed ClangEnzyme-${_enzyme_dll_major}.dll is compatible with\n"
-        "   MSYS2 MinGW64 clang (LLVM ${_enzyme_dll_major}, LLVM_ENABLE_PLUGINS=ON).\n"
+        "   The installed ClangEnzyme-${_enzyme_dll_major}.dll is compatible "
+        "with\n"
+        "   MSYS2 MinGW64 clang (LLVM ${_enzyme_dll_major}, "
+        "LLVM_ENABLE_PLUGINS=ON).\n"
         "\n"
         "Option B — Rebuild Enzyme for the VS/clang-cl toolchain:\n"
         "   Requires an LLVM build with LLVM_ENABLE_PLUGINS=ON and MSVC ABI.\n"
@@ -274,7 +287,7 @@ if(Enzyme_FOUND AND WIN32)
         "   Then build Enzyme against that LLVM and reinstall.\n"
         "\n"
         "Disabling Enzyme support for this build.\n"
-        "================================================================================\n"
+        "================================================================\n"
     )
     unset(_enzyme_ver_match)
     unset(_enzyme_dll_major)

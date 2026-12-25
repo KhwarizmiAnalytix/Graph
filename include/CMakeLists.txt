@@ -41,11 +41,9 @@ mark_as_advanced(GRAPH_ENABLE_IWYU)
 option(GRAPH_ENABLE_SANITIZER
        "Build Graph with sanitizer support (Clang/GCC only)" OFF
 )
-set(GRAPH_SANITIZER_TYPE
-    "address"
-    CACHE
-      STRING
-      "Sanitizer type for Graph. Options: address, undefined, thread, memory, leak"
+set(GRAPH_SANITIZER_TYPE "address"
+    CACHE STRING
+          "Graph sanitizer type: address, undefined, thread, memory, leak"
 )
 set_property(
   CACHE GRAPH_SANITIZER_TYPE PROPERTY STRINGS address undefined thread memory
@@ -63,11 +61,9 @@ set_property(
   CACHE GRAPH_LINKER_CHOICE PROPERTY STRINGS default lld mold gold lld-link
 )
 mark_as_advanced(GRAPH_LINKER_CHOICE)
-set(GRAPH_CACHE_BACKEND
-    "none"
-    CACHE
-      STRING
-      "Compiler cache backend for Graph. Options: none, ccache, sccache, buildcache"
+set(GRAPH_CACHE_BACKEND "none"
+    CACHE STRING
+          "Graph compiler cache backend: none, ccache, sccache, buildcache"
 )
 set_property(
   CACHE GRAPH_CACHE_BACKEND PROPERTY STRINGS none ccache sccache buildcache
@@ -140,8 +136,8 @@ set(GRAPH_DEPENDENCY_LIBS "")
 if(NOT TARGET Parallel::Parallel)
   message(
     FATAL_ERROR
-      "Graph requires Parallel::Parallel. xsigma_add_parallel() should have provided it — "
-      "is ThirdParty/Parallel initialized?"
+      "Graph requires Parallel::Parallel. xsigma_add_parallel() should have "
+      "provided it — " "is ThirdParty/Parallel initialized?"
   )
 endif()
 # Parallel::Parallel is a vendored in-tree, non-IMPORTED target (added via

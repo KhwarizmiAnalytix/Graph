@@ -66,8 +66,9 @@ else()
   # Always skip vendored trees. `ThirdParty` alone only matches a directory
   # *entry* during os.walk; `*ThirdParty*` also matches full paths if codespell
   # is pointed at a ThirdParty file or the walk starts inside that tree.
-  set(_spell_skip
-      ".git,.augment,.github,.vscode,build,Build,Cmake,ThirdParty,third_party,3rdparty,*ThirdParty*,*third_party*,*3rdparty*"
+  set(_spell_skip ".git,.augment,.github,.vscode,build,Build,Cmake")
+  string(APPEND _spell_skip ",ThirdParty,third_party,3rdparty"
+         ",*ThirdParty*,*third_party*,*3rdparty*"
   )
   list(APPEND _spell_args "--skip=${_spell_skip}")
 
@@ -96,8 +97,8 @@ else()
   )
 
   message(
-    STATUS
-      "${_spell_dir_name}_ENABLE_SPELL is ON: codespell is check-only (no --write-changes)"
+    STATUS "${_spell_dir_name}_ENABLE_SPELL is ON: codespell is check-only (no "
+           "--write-changes)"
   )
 endif()
 

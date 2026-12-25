@@ -76,9 +76,8 @@ find_path(TBB_INCLUDE_DIR NAMES tbb/tbb.h PATH_SUFFIXES include)
 
 if(NOT TBB_INCLUDE_DIR)
   if(TBB_FIND_REQUIRED)
-    message(
-      FATAL_ERROR
-        "Could not find TBB include directory. Searched paths: ${_tbb_search_paths}"
+    message(FATAL_ERROR "Could not find TBB include directory. Searched paths: "
+                        "${_tbb_search_paths}"
     )
   elseif(NOT TBB_FIND_QUIETLY)
     message(

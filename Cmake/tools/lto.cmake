@@ -112,9 +112,8 @@ function(xsigma_target_apply_lto target prefix)
   endif()
   get_target_property(_launch "${target}" RULE_LAUNCH_COMPILE)
   if(_launch MATCHES "sccache")
-    message(
-      FATAL_ERROR
-        "${target}: LTO incompatible with sccache — set ${prefix}_CACHE_BACKEND=none or LTO off"
+    message(FATAL_ERROR "${target}: LTO incompatible with sccache — set "
+                        "${prefix}_CACHE_BACKEND=none or LTO off"
     )
   endif()
 

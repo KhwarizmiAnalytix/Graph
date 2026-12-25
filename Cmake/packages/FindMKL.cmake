@@ -48,7 +48,7 @@ if(NOT MKL_FOUND)
     if(EXISTS "${DEFAULT_INTEL_COMPILER_DIR}/mkl/latest")
       set(DEFAULT_INTEL_MKL_DIR "${DEFAULT_INTEL_COMPILER_DIR}/mkl/latest")
     endif()
-  else(WIN32)
+  else()
     set(DEFAULT_INTEL_COMPILER_DIR "/opt/intel")
     set(DEFAULT_INTEL_MKL_DIR "/opt/intel/mkl")
     set(DEFAULT_INTEL_ONEAPI_DIR "/opt/intel/oneapi")
@@ -63,7 +63,7 @@ if(NOT MKL_FOUND)
         set(DEFAULT_INTEL_MKL_DIR "${DEFAULT_INTEL_ONEAPI_DIR}/mkl/latest")
       endif()
     endif()
-  endif(WIN32)
+  endif()
 
   # Intel Compiler Suite
   set(INTEL_COMPILER_DIR
@@ -86,7 +86,8 @@ if(NOT MKL_FOUND)
   )
     message(
       FATAL_ERROR
-        "Invalid MKL_THREADING (${MKL_THREADING}), should be one of: SEQ, TBB, OMP"
+        "Invalid MKL_THREADING (${MKL_THREADING}), should be one of: SEQ, TBB, "
+        "OMP"
     )
   endif()
 
@@ -102,11 +103,11 @@ if(NOT MKL_FOUND)
     set(mklvers "intel64")
     set(iccvers "intel64")
     set(mkl64s "_lp64")
-  else("${SIZE_OF_VOIDP}" EQUAL 8)
+  else()
     set(mklvers "32")
     set(iccvers "ia32")
     set(mkl64s)
-  endif("${SIZE_OF_VOIDP}" EQUAL 8)
+  endif()
 
   if(WIN32)
     if("${MKL_THREADING}" STREQUAL "TBB")
@@ -121,7 +122,7 @@ if(NOT MKL_FOUND)
       set(mklrtls "libiomp5md")
     endif()
     set(mklifaces "intel")
-  else(WIN32)
+  else()
     if(CMAKE_COMPILER_IS_GNUCC)
       if("${MKL_THREADING}" STREQUAL "TBB")
         set(mklthreads "mkl_tbb_thread")
@@ -131,7 +132,7 @@ if(NOT MKL_FOUND)
         set(mklrtls "gomp" "iomp5")
       endif()
       set(mklifaces "intel" "gf")
-    else(CMAKE_COMPILER_IS_GNUCC)
+    else()
       if("${MKL_THREADING}" STREQUAL "TBB")
         set(mklthreads "mkl_tbb_thread")
         set(mklrtls "tbb")
@@ -140,8 +141,8 @@ if(NOT MKL_FOUND)
         set(mklrtls "iomp5" "guide")
       endif()
       set(mklifaces "intel")
-    endif(CMAKE_COMPILER_IS_GNUCC)
-  endif(WIN32)
+    endif()
+  endif()
 
   # Kernel libraries dynamically loaded
   set(mklkerlibs
@@ -274,7 +275,7 @@ if(NOT MKL_FOUND)
         else()
           set(_str_list "${_elem}")
         endif()
-      endforeach(_elem)
+      endforeach()
       message(STATUS "Checking for [${_str_list}]")
     endif()
     set(_found_tbb FALSE)
@@ -286,7 +287,8 @@ if(NOT MKL_FOUND)
           if(_openmp_type)
             message(
               FATAL_ERROR
-                "More than one OpenMP libraries appear in the MKL test: ${_list}"
+                "More than one OpenMP libraries appear in the MKL test: "
+                "${_list}"
             )
           elseif(${_library} MATCHES "gomp")
             set(_openmp_type "GNU")
@@ -307,7 +309,7 @@ if(NOT MKL_FOUND)
                 set(${_prefix}_${_library}_LIBRARY ${OpenMP_CXX_FLAGS})
                 set(_openmp_library "${${_prefix}_${_library}_LIBRARY}")
               endif()
-            endif(OPENMP_FOUND)
+            endif()
           elseif(${_library} MATCHES "iomp")
             set(_openmp_type "Intel")
             find_library(${_prefix}_${_library}_LIBRARY NAMES ${_library})
@@ -342,13 +344,13 @@ if(NOT MKL_FOUND)
                 STATUS
                   "  Library ${_library}: ${${_prefix}_${_library}_LIBRARY}"
               )
-            else(${_prefix}_${_library}_LIBRARY)
+            else()
               message(STATUS "  Library ${_library}: not found")
-            endif(${_prefix}_${_library}_LIBRARY)
+            endif()
           endif()
         endif()
-      endif(_libraries_work)
-    endforeach(_library ${_list})
+      endif()
+    endforeach()
     # Test this combination of libraries.
     if(_libraries_work)
       if(NOT _found_tbb)
@@ -361,37 +363,37 @@ if(NOT MKL_FOUND)
         mark_as_advanced(${_prefix}${_combined_name}_WORKS)
         set(_libraries_work ${${_prefix}${_combined_name}_WORKS})
       endif()
-    endif(_libraries_work)
+    endif()
     # Fin
     if(_libraries_work)
       set(${OPENMP_TYPE} ${_openmp_type})
       mark_as_advanced(${OPENMP_TYPE})
       set(${OPENMP_LIBRARY} ${_openmp_library})
       mark_as_advanced(${OPENMP_LIBRARY})
-    else(_libraries_work)
+    else()
       set(${LIBRARIES})
       mark_as_advanced(${LIBRARIES})
-    endif(_libraries_work)
-  endmacro(CHECK_ALL_LIBRARIES)
+    endif()
+  endmacro()
 
   if(WIN32)
     set(mkl_m "")
     set(mkl_pthread "")
-  else(WIN32)
+  else()
     set(mkl_m "m")
     set(mkl_pthread "pthread")
-  endif(WIN32)
+  endif()
 
   if(UNIX AND NOT APPLE)
     set(mkl_dl "${CMAKE_DL_LIBS}")
-  else(UNIX AND NOT APPLE)
+  else()
     set(mkl_dl "")
-  endif(UNIX AND NOT APPLE)
+  endif()
 
   # Check for version 10/11
   if(NOT MKL_LIBRARIES)
     set(MKL_VERSION 1011)
-  endif(NOT MKL_LIBRARIES)
+  endif()
 
   # First: search for parallelized ones with intel thread lib
   if(NOT "${MKL_THREADING}" STREQUAL "SEQ")
@@ -408,12 +410,12 @@ if(NOT MKL_FOUND)
                 "${mkl_lib_names};${mklrtl};${mkl_pthread};${mkl_m};${mkl_dl}"
                 ""
               )
-            endif(NOT MKL_LIBRARIES)
-          endforeach(mklthread)
-        endforeach(mkl64)
-      endforeach(mkliface)
-    endforeach(mklrtl)
-  endif(NOT "${MKL_THREADING}" STREQUAL "SEQ")
+            endif()
+          endforeach()
+        endforeach()
+      endforeach()
+    endforeach()
+  endif()
 
   # Second: search for sequential ones
   foreach(mkliface ${mklifaces})
@@ -428,10 +430,10 @@ if(NOT MKL_FOUND)
         )
         if(MKL_LIBRARIES)
           set(mklseq "_sequential")
-        endif(MKL_LIBRARIES)
-      endif(NOT MKL_LIBRARIES)
-    endforeach(mkl64)
-  endforeach(mkliface)
+        endif()
+      endif()
+    endforeach()
+  endforeach()
 
   # First: search for parallelized ones with native pthread lib
   foreach(mklrtl ${mklrtls} "")
@@ -445,10 +447,10 @@ if(NOT MKL_FOUND)
             MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm
             "${mkl_lib_names};${mklrtl};pthread;${mkl_m};${mkl_dl}" ""
           )
-        endif(NOT MKL_LIBRARIES)
-      endforeach(mkl64)
-    endforeach(mkliface)
-  endforeach(mklrtl)
+        endif()
+      endforeach()
+    endforeach()
+  endforeach()
 
   if(MKL_LIBRARIES)
     set(CMAKE_REQUIRED_LIBRARIES ${MKL_LIBRARIES})
@@ -457,11 +459,11 @@ if(NOT MKL_FOUND)
     set(CMAKE_REQUIRED_LIBRARIES)
     if(MKL_HAS_SBGEMM)
       add_compile_options(-DMKL_HAS_SBGEMM)
-    endif(MKL_HAS_SBGEMM)
+    endif()
     if(MKL_HAS_SHGEMM)
       add_compile_options(-DMKL_HAS_SHGEMM)
-    endif(MKL_HAS_SHGEMM)
-  endif(MKL_LIBRARIES)
+    endif()
+  endif()
 
   # Check for older versions
   if(NOT MKL_LIBRARIES)
@@ -473,13 +475,13 @@ if(NOT MKL_FOUND)
       MKL_LIBRARIES MKL_OPENMP_TYPE MKL_OPENMP_LIBRARY cblas_sgemm
       "mkl;guide;pthread;m" ""
     )
-  endif(NOT MKL_LIBRARIES)
+  endif()
 
   # Include files
   if(MKL_LIBRARIES)
     find_path(MKL_INCLUDE_DIR NAMES "mkl_cblas.h" PATHS "/usr/include/mkl")
     mark_as_advanced(MKL_INCLUDE_DIR)
-  endif(MKL_LIBRARIES)
+  endif()
 
   # Other libraries
   if(MKL_LIBRARIES)
@@ -488,65 +490,58 @@ if(NOT MKL_FOUND)
         if(NOT MKL_LAPACK_LIBRARIES)
           find_library(MKL_LAPACK_LIBRARIES NAMES "mkl_lapack${mkl64}${mkls}")
           mark_as_advanced(MKL_LAPACK_LIBRARIES)
-        endif(NOT MKL_LAPACK_LIBRARIES)
+        endif()
         if(NOT MKL_LAPACK_LIBRARIES)
           find_library(MKL_LAPACK_LIBRARIES NAMES "mkl_lapack95${mkl64}${mkls}")
           mark_as_advanced(MKL_LAPACK_LIBRARIES)
-        endif(NOT MKL_LAPACK_LIBRARIES)
+        endif()
         if(NOT MKL_SCALAPACK_LIBRARIES)
           find_library(
             MKL_SCALAPACK_LIBRARIES NAMES "mkl_scalapack${mkl64}${mkls}"
           )
           mark_as_advanced(MKL_SCALAPACK_LIBRARIES)
-        endif(NOT MKL_SCALAPACK_LIBRARIES)
+        endif()
         if(NOT MKL_SOLVER_LIBRARIES)
           find_library(MKL_SOLVER_LIBRARIES NAMES "mkl_solver${mkl64}${mkls}")
           mark_as_advanced(MKL_SOLVER_LIBRARIES)
-        endif(NOT MKL_SOLVER_LIBRARIES)
+        endif()
         if(NOT MKL_CDFT_LIBRARIES)
           find_library(MKL_CDFT_LIBRARIES NAMES "mkl_cdft${mkl64}${mkls}")
           mark_as_advanced(MKL_CDFT_LIBRARIES)
-        endif(NOT MKL_CDFT_LIBRARIES)
-      endforeach(mkls)
-    endforeach(mkl64)
-  endif(MKL_LIBRARIES)
+        endif()
+      endforeach()
+    endforeach()
+  endif()
 
   # Final
   set(CMAKE_LIBRARY_PATH ${saved_CMAKE_LIBRARY_PATH})
   set(CMAKE_INCLUDE_PATH ${saved_CMAKE_INCLUDE_PATH})
-  if(MKL_LIBRARIES AND MKL_INCLUDE_DIR)
-    set(MKL_FOUND TRUE)
-  else(MKL_LIBRARIES AND MKL_INCLUDE_DIR)
-    if(MKL_LIBRARIES AND NOT MKL_INCLUDE_DIR)
-      message(
-        WARNING
-          "MKL libraries files are found, but MKL header files are \
-      not. You can get them by `conda install mkl-include` if using conda (if \
-      it is missing, run `conda upgrade -n root conda` first), and \
-      `pip install mkl-devel` if using pip. If build fails with header files \
-      available in the system, please make sure that CMake will search the \
-      directory containing them, e.g., by setting CMAKE_INCLUDE_PATH."
-      )
-    endif()
-    set(MKL_FOUND FALSE)
-    set(MKL_VERSION) # clear MKL_VERSION
-  endif(MKL_LIBRARIES AND MKL_INCLUDE_DIR)
-
-  # Standard termination
-  if(NOT MKL_FOUND AND MKL_FIND_REQUIRED)
+  if(MKL_LIBRARIES AND NOT MKL_INCLUDE_DIR)
     message(
-      FATAL_ERROR
-        "MKL library not found. Please specify library location \
-    by appending the root directory of the MKL installation to the environment variable CMAKE_PREFIX_PATH."
+      WARNING
+        "MKL libraries files are found, but MKL header files are not. You can "
+        "get them by `conda install mkl-include` if using conda (if it is "
+        "missing, run `conda upgrade -n root conda` first), and `pip install "
+        "mkl-devel` if using pip. If build fails with header files available "
+        "in the system, please make sure that CMake will search the directory "
+        "containing them, e.g., by setting CMAKE_INCLUDE_PATH."
     )
-  endif(NOT MKL_FOUND AND MKL_FIND_REQUIRED)
-  if(NOT MKL_FIND_QUIETLY)
-    if(MKL_FOUND)
-      message(STATUS "MKL library found")
-    else(MKL_FOUND)
-      message(STATUS "MKL library not found")
-    endif(MKL_FOUND)
-  endif(NOT MKL_FIND_QUIETLY)
+  endif()
+
+  # Standard termination: sets MKL_FOUND and honors REQUIRED and QUIET
+  include(FindPackageHandleStandardArgs)
+  set(_mkl_hint "Please specify library location by appending the root")
+  string(APPEND _mkl_hint " directory of the MKL installation to the"
+         " environment variable CMAKE_PREFIX_PATH."
+  )
+  find_package_handle_standard_args(
+    MKL REQUIRED_VARS MKL_LIBRARIES MKL_INCLUDE_DIR REASON_FAILURE_MESSAGE
+                      "${_mkl_hint}"
+  )
+  unset(_mkl_hint)
+  if(NOT MKL_FOUND)
+    set(MKL_VERSION)
+  endif()
 
   # Do nothing if MKL_FOUND was set before!
-endif(NOT MKL_FOUND)
+endif()

@@ -88,9 +88,9 @@ public:
         in_progress_.insert(key);
         frame_stack_.emplace_back();
 
-        std::string        name;
-        node_work          work;
-        const graph_status status = resolve_fn(key, *this, name, work);
+        std::string  name;
+        node_work    work;
+        graph_status status = resolve_fn(key, *this, name, work);
 
         std::vector<node_id> dependencies = std::move(frame_stack_.back());
         frame_stack_.pop_back();
@@ -252,8 +252,8 @@ public:
                 }
                 for (const Key& dependency : newly_needed)
                 {
-                    node_id            dependency_id;
-                    const graph_status status =
+                    node_id      dependency_id;
+                    graph_status status =
                         ctx.resolve_with_discovery(dependency, provider, dependency_id);
                     if (!status.ok())
                     {

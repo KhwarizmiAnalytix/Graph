@@ -32,7 +32,8 @@ if(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64")
   message(WARNING "  LeakSanitizer:    -DXXX_SANITIZER_TYPE=leak")
   message(
     WARNING
-      "Continuing with Valgrind configuration (will fail if Valgrind is not installed)..."
+      "Continuing with Valgrind configuration (will fail if Valgrind is not "
+      "installed)..."
   )
 endif()
 
@@ -42,9 +43,8 @@ endif()
 find_program(CMAKE_MEMORYCHECK_COMMAND valgrind)
 
 if(NOT CMAKE_MEMORYCHECK_COMMAND)
-  message(
-    FATAL_ERROR
-      "Valgrind not found! Please install Valgrind or set XXX_ENABLE_VALGRIND=OFF"
+  message(FATAL_ERROR "Valgrind not found! Please install Valgrind or set "
+                      "XXX_ENABLE_VALGRIND=OFF"
   )
 endif()
 
@@ -113,14 +113,14 @@ if(EXISTS "${CTEST_MEMORYCHECK_SUPPRESSIONS_FILE}")
   list(APPEND CMAKE_MEMORYCHECK_COMMAND_OPTIONS
        "--suppressions=${CTEST_MEMORYCHECK_SUPPRESSIONS_FILE}"
   )
+  set(_suppressions "--suppressions=${CTEST_MEMORYCHECK_SUPPRESSIONS_FILE}")
   set(CTEST_MEMORYCHECK_COMMAND_OPTIONS
-      "${CTEST_MEMORYCHECK_COMMAND_OPTIONS} --suppressions=${CTEST_MEMORYCHECK_SUPPRESSIONS_FILE}"
+      "${CTEST_MEMORYCHECK_COMMAND_OPTIONS} ${_suppressions}"
       CACHE STRING "CTest memcheck command options" FORCE
   )
 else()
-  message(
-    WARNING
-      "Valgrind suppression file not found: ${CTEST_MEMORYCHECK_SUPPRESSIONS_FILE}"
+  message(WARNING "Valgrind suppression file not found: "
+                  "${CTEST_MEMORYCHECK_SUPPRESSIONS_FILE}"
   )
   message(
     WARNING

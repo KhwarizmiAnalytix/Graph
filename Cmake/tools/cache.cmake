@@ -65,7 +65,8 @@ function(xsigma_target_apply_cache target_name enable_var backend_var)
   else()
     message(
       STATUS
-        "  -cache: ${target_name}: ENABLED. program: ${_backend} NOT FOUND in PATH"
+        "  -cache: ${target_name}: ENABLED. program: ${_backend} NOT FOUND in "
+        "PATH"
     )
   endif()
 endfunction()

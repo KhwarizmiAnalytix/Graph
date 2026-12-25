@@ -12,11 +12,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any, Optional
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "Scripts"
 SPEC = importlib.util.spec_from_file_location("ci_setup", SCRIPTS / "setup.py")
+assert SPEC is not None and SPEC.loader is not None
 setup = importlib.util.module_from_spec(SPEC)
 with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
     SPEC.loader.exec_module(setup)
@@ -34,29 +36,34 @@ cli = setup.cli_helper
 
 
 class SetupCliTests(unittest.TestCase):
+    """Named options, dotted tokens and exit codes of Scripts/setup.py."""
+
     def setUp(self) -> None:
         self.output = contextlib.redirect_stdout(io.StringIO())
         self.output.__enter__()
         self.addCleanup(self.output.__exit__, None, None, None)
 
-    def flags(self, *arguments):
+    def flags(self, *arguments: str) -> tuple[dict[str, str], str]:
         with patch.object(setup.importlib.util, "find_spec", return_value=object()):
             flags = Flags(setup.parse_args(list(arguments)))
-        command = []
+        command: list[str] = []
         build_type = flags.create_cmake_flags(
             command, flags.requested_build_type or "Release", "Windows"
         )
         return dict(argument[2:].split("=", 1) for argument in command), build_type
 
-    def configuration(self, *arguments):
+    def configuration(self, *arguments: str) -> Any:
         with (
             patch.object(setup, "check_dependencies", return_value=[]),
             patch.object(setup, "ErrorLogger"),
         ):
             return Configuration(setup.parse_args(list(arguments)))
 
-    def dispatch(self, arguments):
-        return cli.dispatch(arguments, ROOT, Flags, Configuration, setup.parse_args)
+    def dispatch(self, arguments: list[str]) -> Optional[int]:
+        result: Optional[int] = cli.dispatch(
+            arguments, ROOT, Flags, Configuration, setup.parse_args
+        )
+        return result
 
     def test_help_does_not_require_optional_packages(self) -> None:
         result = subprocess.run(

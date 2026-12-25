@@ -19,8 +19,9 @@ endif()
 set(TEMP_CHECKS_CONFIGURED TRUE CACHE INTERNAL "Checks module loaded")
 
 # Create cache key for validation results
-set(TEMP_VALIDATION_CACHE_KEY
-    "${CMAKE_CXX_COMPILER_ID}_${CMAKE_CXX_COMPILER_VERSION}_${CMAKE_SYSTEM_NAME}_${CMAKE_SYSTEM_VERSION}"
+set(_compiler_key "${CMAKE_CXX_COMPILER_ID}_${CMAKE_CXX_COMPILER_VERSION}")
+set(_system_key "${CMAKE_SYSTEM_NAME}_${CMAKE_SYSTEM_VERSION}")
+set(TEMP_VALIDATION_CACHE_KEY "${_compiler_key}_${_system_key}"
     CACHE INTERNAL "Validation cache key"
 )
 
@@ -72,7 +73,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_GCC_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires GCC ${TEMP_MIN_GCC_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires GCC ${TEMP_MIN_GCC_VERSION} or later for C++20 "
+        "support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_GCC TRUE CACHE INTERNAL "GCC compiler detected")
@@ -84,7 +86,8 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_CLANG_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires Clang ${TEMP_MIN_CLANG_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires Clang ${TEMP_MIN_CLANG_VERSION} or later for C++20 "
+        "support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_CLANG TRUE CACHE INTERNAL "Clang compiler detected")
@@ -96,7 +99,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_APPLE_CLANG_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires Apple Clang ${TEMP_MIN_APPLE_CLANG_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires Apple Clang ${TEMP_MIN_APPLE_CLANG_VERSION} or later "
+        "for C++20 support and modern optimizations. Found: "
+        "${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_APPLE_CLANG TRUE CACHE INTERNAL
@@ -110,7 +115,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_MSVC_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires MSVC ${TEMP_MIN_MSVC_VERSION} or later (Visual Studio 2019 16.11+) for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires MSVC ${TEMP_MIN_MSVC_VERSION} or later (Visual Studio "
+        "2019 16.11+) for C++20 support and modern optimizations. Found: "
+        "${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_MSVC TRUE CACHE INTERNAL "MSVC compiler detected")
@@ -122,7 +129,9 @@ elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
   if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS ${TEMP_MIN_INTEL_VERSION})
     message(
       FATAL_ERROR
-        "XSigma requires Intel C++ ${TEMP_MIN_INTEL_VERSION} or later for C++20 support and modern optimizations. Found: ${CMAKE_CXX_COMPILER_VERSION}"
+        "XSigma requires Intel C++ ${TEMP_MIN_INTEL_VERSION} or later for "
+        "C++20 support and modern optimizations. Found: "
+        "${CMAKE_CXX_COMPILER_VERSION}"
     )
   endif()
   set(TEMP_COMPILER_INTEL TRUE CACHE INTERNAL "Intel compiler detected")
@@ -277,8 +286,8 @@ if(NOT DEFINED TEMP_EXCEPTION_HANDLING_VALIDATED)
 
   if(NOT TEMP_HAS_EXCEPTION_HANDLING)
     message(
-      WARNING
-        "XSigma: Exception handling not available - some features may be limited"
+      WARNING "XSigma: Exception handling not available - some features may be "
+              "limited"
     )
   endif()
 
@@ -329,8 +338,9 @@ set(TEMP_VALIDATION_COMPLETED "${TEMP_VALIDATION_CACHE_KEY}"
 )
 
 # Store validation summary
-set(TEMP_VALIDATION_SUMMARY
-    "Platform: ${TEMP_PLATFORM}, Compiler: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, C++: ${TEMP_CXX_STANDARD}"
+set(_compiler_label "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+set(_summary "Platform: ${TEMP_PLATFORM}, Compiler: ${_compiler_label}")
+set(TEMP_VALIDATION_SUMMARY "${_summary}, C++: ${TEMP_CXX_STANDARD}"
     CACHE INTERNAL "Validation summary"
 )
 

@@ -98,6 +98,7 @@ TEST(GraphExecutor, independent_nodes_all_run_correctly)
     graph_builder        builder;
     std::vector<node_id> ids;
     constexpr int        kNodeCount = 16;
+    ids.reserve(static_cast<std::size_t>(kNodeCount));
     for (int i = 0; i < kNodeCount; ++i)
     {
         ids.push_back(builder.add_node("n" + std::to_string(i),
@@ -125,6 +126,7 @@ TEST(GraphExecutor, multi_threaded_executor_still_produces_correct_results)
     graph_builder        builder;
     std::vector<node_id> ids;
     constexpr int        kNodeCount = 16;
+    ids.reserve(static_cast<std::size_t>(kNodeCount));
     for (int i = 0; i < kNodeCount; ++i)
     {
         ids.push_back(builder.add_node("n" + std::to_string(i),

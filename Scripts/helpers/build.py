@@ -9,12 +9,8 @@ Handles the build step (ninja / xcodebuild / msvc) for Scripts/setup.py.
 
 import os
 import subprocess
+import sys
 from typing import Optional
-
-try:
-    import resource
-except ImportError:  # resource is POSIX-only; unavailable on Windows.
-    resource = None  # type: ignore[assignment]
 
 
 def _raise_stack_limit() -> None:
@@ -26,8 +22,10 @@ def _raise_stack_limit() -> None:
     segfault. Raising RLIMIT_STACK before spawning the build (inherited by
     ninja's clang child processes) avoids the crash.
     """
-    if resource is None:
+    if sys.platform == "win32":  # resource is POSIX-only.
         return
+    import resource
+
     try:
         soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
         if hard == resource.RLIM_INFINITY or hard > soft:
@@ -38,17 +36,7 @@ def _raise_stack_limit() -> None:
 
 def get_logical_processor_count() -> Optional[int]:
     """Get the number of logical processors available."""
-    try:
-        import psutil  # type: ignore[import-untyped]
-
-        return psutil.cpu_count(logical=True)  # type: ignore[no-untyped-call,no-any-return]
-    except ImportError:
-        try:
-            return os.cpu_count()
-        except AttributeError:
-            import multiprocessing
-
-            return multiprocessing.cpu_count()
+    return os.cpu_count()
 
 
 def build_project(builder: str, build_enum: str, system: str, shell_flag: bool) -> int:

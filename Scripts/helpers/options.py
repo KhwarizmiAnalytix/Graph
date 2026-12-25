@@ -3,7 +3,9 @@
 
 """Supported, documented setup options. Arbitrary build-tool flags are rejected."""
 
-OPTIONS = [
+from typing import Any
+
+OPTIONS: list[dict[str, Any]] = [
     {"name": "shared", "cache": "BUILD_SHARED_LIBS", "kind": "bool"},
     {
         "name": "compile-commands",

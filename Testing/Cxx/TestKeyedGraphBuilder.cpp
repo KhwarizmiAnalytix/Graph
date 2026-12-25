@@ -36,8 +36,8 @@ TEST(KeyedGraphBuilder, resolving_a_dependency_records_the_edge)
             std::string&                      out_name,
             node_work&                        out_work)
     {
-        node_id            dep_a;
-        const graph_status status = ctx.resolve("A", resolve_a, dep_a);
+        node_id      dep_a;
+        graph_status status = ctx.resolve("A", resolve_a, dep_a);
         if (!status.ok())
         {
             return status;
@@ -86,13 +86,13 @@ TEST(KeyedGraphBuilder, resolving_the_same_key_twice_is_memoized)
     };
     auto resolve_dependent = [&](const std::string& name)
     {
-        return [&, name](const std::string&,
+        return [&, name = std::string(name)](const std::string&,
                    keyed_graph_builder<std::string>& ctx,
                    std::string&                      out_name,
                    node_work&                        out_work)
         {
-            node_id            shared;
-            const graph_status status = ctx.resolve("S", resolve_shared, shared);
+            node_id      shared;
+            graph_status status = ctx.resolve("S", resolve_shared, shared);
             if (!status.ok())
             {
                 return status;
@@ -166,8 +166,8 @@ TEST(KeyedGraphBuilder, dependency_resolution_failure_propagates)
             std::string&                      out_name,
             node_work&                        out_work)
     {
-        node_id            dep;
-        const graph_status status = ctx.resolve("missing", resolve_missing, dep);
+        node_id      dep;
+        graph_status status = ctx.resolve("missing", resolve_missing, dep);
         if (!status.ok())
         {
             return status;
@@ -207,13 +207,13 @@ TEST(KeyedGraphBuilder, diamond_traced_through_resolve_executes_correctly)
     };
     auto make_multiplier = [&](const std::string& name, int factor)
     {
-        return [&, name, factor](const std::string&,
+        return [&, name = std::string(name), factor](const std::string&,
                    keyed_graph_builder<std::string>& ctx,
                    std::string&                      out_name,
                    node_work&                        out_work)
         {
-            node_id            base;
-            const graph_status status = ctx.resolve("base", resolve_base, base);
+            node_id      base;
+            graph_status status = ctx.resolve("base", resolve_base, base);
             if (!status.ok())
             {
                 return status;
@@ -322,8 +322,8 @@ TEST(KeyedGraphBuilder, discount_curve_style_iterative_discovery_resolves_and_ex
             ids = discovery_schedule[pass++];
             for (const auto& dep : ids)
             {
-                node_id            dep_id;
-                const graph_status status = ctx.resolve(dep, leaf_resolvers.at(dep), dep_id);
+                node_id      dep_id;
+                graph_status status = ctx.resolve(dep, leaf_resolvers.at(dep), dep_id);
                 if (!status.ok())
                 {
                     return status;

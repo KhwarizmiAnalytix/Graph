@@ -29,7 +29,8 @@ set(_BREW_LLVM_CONFIG "${_BREW_LLVM_PREFIX}/bin/llvm-config")
 if(NOT EXISTS "${_BREW_LLVM_CONFIG}")
   message(
     STATUS
-      "xcode_toolchain: Homebrew LLVM not found, keeping default Apple Clang toolchain"
+      "xcode_toolchain: Homebrew LLVM not found, keeping default Apple Clang "
+      "toolchain"
   )
   return()
 endif()
@@ -52,9 +53,11 @@ endif()
 if(NOT EXISTS "${_XCODE_TC_PATH}")
   message(
     WARNING
-      "xcode_toolchain: Homebrew LLVM ${_BREW_LLVM_VERSION} found but toolchain not registered.\n"
+      "xcode_toolchain: Homebrew LLVM ${_BREW_LLVM_VERSION} found but "
+      "toolchain not registered.\n"
       "Run once to register it:\n"
-      "  ln -sf ${_BREW_LLVM_PREFIX}/Toolchains/LLVM${_BREW_LLVM_VERSION}.xctoolchain "
+      "  ln -sf "
+      "${_BREW_LLVM_PREFIX}/Toolchains/LLVM${_BREW_LLVM_VERSION}.xctoolchain "
       "${_XCODE_TC_DIR}/LLVM${_BREW_LLVM_VERSION}.xctoolchain\n"
       "Keeping default Apple Clang toolchain."
   )
@@ -70,7 +73,8 @@ set(CMAKE_XCODE_ATTRIBUTE_TOOLCHAINS "${_BREW_LLVM_TC_ID}"
 
 message(
   STATUS
-    "xcode_toolchain: using LLVM ${_BREW_LLVM_VERSION} xctoolchain for Xcode + CMake"
+    "xcode_toolchain: using LLVM ${_BREW_LLVM_VERSION} xctoolchain for Xcode + "
+    "CMake"
 )
 message(STATUS "  Identifier : ${_BREW_LLVM_TC_ID}")
 message(STATUS "  Path       : ${_XCODE_TC_PATH}")
@@ -95,6 +99,7 @@ else()
   message(
     WARNING
       "xcode_toolchain: missing ${_XCODE_TC_CLANG} or clang++; "
-      "Xcode TOOLCHAINS is set but CMake compilers are unchanged (possible mismatch)."
+      "Xcode TOOLCHAINS is set but CMake compilers are unchanged (possible "
+      "mismatch)."
   )
 endif()

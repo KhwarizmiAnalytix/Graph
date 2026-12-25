@@ -108,10 +108,6 @@ if(GRAPH_ENABLE_BENCHMARK)
     "Benchmark::benchmark=benchmark::benchmark|benchmark"
     "Benchmark::benchmark_main=benchmark::benchmark_main|benchmark_main"
   )
-  if(TARGET Benchmark::benchmark AND NOT TARGET Graph::benchmark)
-    add_library(Graph::benchmark ALIAS benchmark)
-    add_library(Graph::benchmark_main ALIAS benchmark_main)
-  endif()
 
   file(GLOB_RECURSE bench_sources LIST_DIRECTORIES false
        "${CMAKE_CURRENT_SOURCE_DIR}/Benchmark*.cpp"
@@ -127,7 +123,7 @@ if(GRAPH_ENABLE_BENCHMARK)
     add_executable(${target_name} "${_bench_source}")
 
     target_link_libraries(
-      ${target_name} PRIVATE Graph::benchmark Graph::benchmark_main
+      ${target_name} PRIVATE Benchmark::benchmark Benchmark::benchmark_main
                              Graph::Graph
     )
 

@@ -121,8 +121,8 @@ else()
   endif()
   if(CMAKE_SYSTEM MATCHES "AIX.*")
     message(
-      STATUS
-        "AIX: enabling RTTI (-qrtti=all), suppressing duplicate symbol warnings (-bhalt:5)"
+      STATUS "AIX: enabling RTTI (-qrtti=all), suppressing duplicate symbol "
+             "warnings (-bhalt:5)"
     )
     # allow t-ypeid and d-ynamic_cast usage (normally off by default on xlC)
     string(APPEND CMAKE_CXX_FLAGS " -qrtti=all")
@@ -172,7 +172,8 @@ endif()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "PGI")
   message(
     STATUS
-      "PGI compiler: suppressing diagnostic 236 (constant value asserts) and 381 (redundant semicolons)"
+      "PGI compiler: suppressing diagnostic 236 (constant value asserts) and "
+      "381 (redundant semicolons)"
   )
   # --diag_suppress=236 is for constant value asserts used for error handling
   # This can be restricted to the implementation and doesn't need to propagate
@@ -195,8 +196,8 @@ if(MSVC)
   # Treat warnings as errors set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /WX")
   # Disable C4244: conversion warnings
   message(
-    STATUS
-      "  MSVC: disabling conversion/truncation/signed warnings (/wd4244 /wd4267 /wd4715 /wd4018)"
+    STATUS "  MSVC: disabling conversion/truncation/signed warnings (/wd4244 "
+           "/wd4267 /wd4715 /wd4018)"
   )
   string(APPEND CMAKE_CXX_FLAGS " /wd4244 /wd4267 /wd4715 /wd4018")
   string(APPEND CMAKE_C_FLAGS " /wd4244 /wd4267 /wd4715 /wd4018")
@@ -218,9 +219,8 @@ if(MSVC)
   if(CMAKE_CXX_MP_FLAG AND NOT (CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
                                 AND CMAKE_GENERATOR MATCHES "Ninja")
   )
-    message(
-      STATUS
-        "  MSVC: parallel compilation enabled (/MP${CMAKE_CXX_MP_NUM_PROCESSORS})"
+    message(STATUS "  MSVC: parallel compilation enabled "
+                   "(/MP${CMAKE_CXX_MP_NUM_PROCESSORS})"
     )
     string(APPEND CMAKE_CXX_FLAGS " /MP${CMAKE_CXX_MP_NUM_PROCESSORS}")
     string(APPEND CMAKE_C_FLAGS " /MP${CMAKE_CXX_MP_NUM_PROCESSORS}")

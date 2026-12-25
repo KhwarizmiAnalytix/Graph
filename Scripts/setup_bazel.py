@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
@@ -170,7 +169,8 @@ class LoggingBazelConfiguration:
         self.exception_mode: Optional[str] = None  # None | "log_fatal"
 
         # CMake-only flags — not wired to any Bazel --config/--define in this repo's
-        # bazel/BUILD.bazel or .bazelrc; tracked only so the summary/warnings are accurate.
+        # bazel/BUILD.bazel or .bazelrc; tracked only so the summary/warnings are
+        # accurate.
         self.spell: bool = False
         self.clangtidy: bool = False
         self.fix: bool = False
@@ -227,7 +227,8 @@ class LoggingBazelConfiguration:
                     self.logging_backend = backend
                 else:
                     print_status(
-                        f"Invalid logging backend '{backend}'. Use native, loguru, glog, or spdlog.",
+                        f"Invalid logging backend '{backend}'. "
+                        "Use native, loguru, glog, or spdlog.",
                         "ERROR",
                     )
                     sys.exit(1)
@@ -396,7 +397,8 @@ class LoggingBazelConfiguration:
         if not self.use_batch:
             return
         print_status(
-            "Running `bazel shutdown` before `--batch` (avoids startup-option mismatch).",
+            "Running `bazel shutdown` before `--batch` "
+            "(avoids startup-option mismatch).",
             "INFO",
         )
         try:
@@ -624,7 +626,7 @@ class LoggingBazelConfiguration:
             return fallback
 
     def _resolve_coverage_dat_path(self) -> str:
-        """Resolve Bazel's own (known-empty; see coverage() docstring below) LCOV report."""
+        """Resolve Bazel's own LCOV report (known-empty; see coverage())."""
         output_path = self._bazel_info("output_path", "bazel-out", match_config=True)
         return os.path.join(output_path, "_coverage", "_coverage_report.dat")
 
@@ -672,10 +674,10 @@ class LoggingBazelConfiguration:
                     # `query` doesn't inherit .bazelrc's "build --enable_workspace" the
                     # way build/test/coverage do (query only inherits "common", not
                     # "build"). This repo mixes bzlmod (MODULE.bazel: rules_cc,
-                    # platforms, bazel_skylib) with WORKSPACE-registered local_repository/
-                    # new_local_repository deps (fmt, magic_enum, glog, loguru, spdlog,
-                    # googletest, benchmark) — querying without this flag fails to
-                    # resolve those with "unknown repo" errors.
+                    # platforms, bazel_skylib) with WORKSPACE-registered
+                    # local_repository/new_local_repository deps (fmt, magic_enum,
+                    # glog, loguru, spdlog, googletest, benchmark) — querying without
+                    # this flag fails to resolve those with "unknown repo" errors.
                     "--enable_workspace",
                 ],
                 check=True,
@@ -721,7 +723,8 @@ class LoggingBazelConfiguration:
         profraw_files = self._find_recent_profraw_files(since)
         if not profraw_files:
             print_status(
-                "No .profraw files found from this coverage run; falling back to Bazel's own (known-empty) report",
+                "No .profraw files found from this coverage run; "
+                "falling back to Bazel's own (known-empty) report",
                 "WARNING",
             )
             return None
@@ -729,7 +732,8 @@ class LoggingBazelConfiguration:
         binaries = [b for b in self._find_coverage_test_binaries() if os.path.isfile(b)]
         if not binaries:
             print_status(
-                "Could not resolve test binaries for llvm-cov -object; falling back to Bazel's own (known-empty) report",
+                "Could not resolve test binaries for llvm-cov -object; "
+                "falling back to Bazel's own (known-empty) report",
                 "WARNING",
             )
             return None
@@ -738,7 +742,8 @@ class LoggingBazelConfiguration:
         llvm_cov = shutil.which("llvm-cov")
         if not llvm_profdata or not llvm_cov:
             print_status(
-                "llvm-profdata/llvm-cov not found on PATH; falling back to Bazel's own (known-empty) report",
+                "llvm-profdata/llvm-cov not found on PATH; "
+                "falling back to Bazel's own (known-empty) report",
                 "WARNING",
             )
             return None
@@ -771,8 +776,10 @@ class LoggingBazelConfiguration:
                 "-format=lcov",
                 # /external/ is Bazel's staging path for non-vendored deps (googletest,
                 # benchmark, ...) -- exclude those the same way /ThirdParty/ (our
-                # vendored submodules) is excluded, so the report only covers our own code.
-                "-ignore-filename-regex=(/external/|/ThirdParty/|^/opt/|^/usr/|^/Applications/)",
+                # vendored submodules) is excluded, so the report only covers our own
+                # code.
+                "-ignore-filename-regex="
+                "(/external/|/ThirdParty/|^/opt/|^/usr/|^/Applications/)",
             ]
             for binary in binaries:
                 export_cmd += ["-object", binary]
@@ -819,7 +826,8 @@ class LoggingBazelConfiguration:
         genhtml = shutil.which("genhtml")
         if genhtml is None:
             print_status(
-                "genhtml not found on PATH; skipping HTML report (install lcov, e.g. 'brew install lcov')",
+                "genhtml not found on PATH; skipping HTML report "
+                "(install lcov, e.g. 'brew install lcov')",
                 "WARNING",
             )
             return
@@ -846,9 +854,9 @@ class LoggingBazelConfiguration:
             index_html = os.path.abspath(os.path.join(html_dir, "index.html"))
             print_status(f"Coverage HTML report: {index_html}", "SUCCESS")
         except subprocess.CalledProcessError as e:
+            details = (e.stderr or "").strip()[-500:]
             print_status(
-                f"Failed to generate HTML coverage report: {(e.stderr or '').strip()[-500:]}",
-                "WARNING",
+                f"Failed to generate HTML coverage report: {details}", "WARNING"
             )
         except subprocess.TimeoutExpired as e:
             print_status(f"Failed to generate HTML coverage report: {e}", "WARNING")
@@ -885,8 +893,9 @@ class LoggingBazelConfiguration:
         if self.run_coverage:
             if self.run_build or self.run_tests:
                 print_status(
-                    "Coverage requested: skipping separate build/test steps (bazel coverage "
-                    "builds and tests everything itself under different instrumented flags).",
+                    "Coverage requested: skipping separate build/test steps "
+                    "(bazel coverage builds and tests everything itself under "
+                    "different instrumented flags).",
                     "INFO",
                 )
             self.coverage()
@@ -906,7 +915,8 @@ def parse_args(args: list[str]) -> list[str]:
                 processed.append(bt)
             else:
                 print_status(
-                    f"Invalid logging backend: {bt}. Valid: native, loguru, glog, spdlog",
+                    f"Invalid logging backend: {bt}. "
+                    "Valid: native, loguru, glog, spdlog",
                     "ERROR",
                 )
                 sys.exit(1)
@@ -964,21 +974,25 @@ def print_help() -> None:
     print("\nLogging backend (mirrors CMake LOGGING_BACKEND; default loguru):")
     print("  native | loguru | glog | spdlog")
     print(
-        "  --backend.native | --backend.loguru | --backend.glog | --backend.spdlog  (same, long form)"
+        "  --backend.native | --backend.loguru | --backend.glog | --backend.spdlog"
+        "  (same, long form)"
     )
     print("\nFeature toggles (mirror CMake LOGGING_ENABLE_*):")
     print(
         "  nomagicenum    - --define=logging_enable_magic_enum=false (default: enabled)"
     )
     print(
-        "  nocxademangle  - --define=logging_enable_cxa_demangle=false (default: enabled, non-Windows)"
+        "  nocxademangle  - --define=logging_enable_cxa_demangle=false "
+        "(default: enabled, non-Windows)"
     )
     print(
-        "  portablefloat  - --define=logging_enable_portable_float_format=true (default: off)"
+        "  portablefloat  - --define=logging_enable_portable_float_format=true "
+        "(default: off)"
     )
     print("  stdformat      - --define=logging_format_use_std=true (default: off)")
     print(
-        "  logfatal       - --define=logging_default_exception_mode=log_fatal (default: throw)"
+        "  logfatal       - --define=logging_default_exception_mode=log_fatal "
+        "(default: throw)"
     )
     print("\nLinking:")
     print("  shared         - --define=build_shared_libs=true")

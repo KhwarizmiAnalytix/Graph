@@ -23,7 +23,8 @@ class PlatformTests(unittest.TestCase):
                 "set(CMAKE_CXX_COMPILER_ID MSVC)\n"
                 "set(UNIX FALSE)\n"
                 "set(APPLE FALSE)\n"
-                "set(CMAKE_CONFIGURATION_TYPES Debug Release RelWithDebInfo MinSizeRel Custom)\n"
+                "set(CMAKE_CONFIGURATION_TYPES "
+                "Debug Release RelWithDebInfo MinSizeRel Custom)\n"
                 "foreach(language C CXX)\n"
                 "foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL CUSTOM)\n"
                 'set(CMAKE_${language}_FLAGS_${config} "/Zi /DKEEP_${config}")\n'

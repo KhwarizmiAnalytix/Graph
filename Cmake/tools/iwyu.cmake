@@ -30,7 +30,7 @@ Please install include-what-you-use:
   - CentOS/RHEL/Fedora: sudo dnf install iwyu
   - macOS: brew install include-what-you-use
   - Windows: Download from https://include-what-you-use.org/
-  - Manual: Build from https://github.com/include-what-you-use/include-what-you-use
+  - Manual: Build the include-what-you-use project from GitHub
 
 Or set XXX_ENABLE_IWYU=OFF to disable include analysis"
   )
@@ -152,15 +152,13 @@ else()
     if(CONFIGURE_DETECTION_RESULT EQUAL 0)
       message(STATUS "Configure header detection completed successfully")
     else()
-      message(
-        WARNING
-          "Configure header detection found issues - check ${PROJECT_BINARY_DIR}/configure_analysis_report.txt"
+      message(WARNING "Configure header detection found issues - check "
+                      "${PROJECT_BINARY_DIR}/configure_analysis_report.txt"
       )
     endif()
 
-    message(
-      STATUS
-        "Configure analysis report: ${PROJECT_BINARY_DIR}/configure_analysis_report.txt"
+    message(STATUS "Configure analysis report: "
+                   "${PROJECT_BINARY_DIR}/configure_analysis_report.txt"
     )
   else()
     message(
@@ -271,13 +269,13 @@ function(xsigma_apply_iwyu target_name)
 
   # Apply IWYU via the logging wrapper (cmake -P; IWYU suggestions go to
   # iwyu.log via stderr)
+  set(_iwyu_wrapper "${PROJECT_BINARY_DIR}/iwyu_wrapper_${target_name}")
   set_target_properties(
     ${target_name}
-    PROPERTIES
-      CXX_INCLUDE_WHAT_YOU_USE
-      "${CMAKE_COMMAND};-P;${PROJECT_BINARY_DIR}/iwyu_wrapper_${target_name}_CXX.cmake"
-      C_INCLUDE_WHAT_YOU_USE
-      "${CMAKE_COMMAND};-P;${PROJECT_BINARY_DIR}/iwyu_wrapper_${target_name}_C.cmake"
+    PROPERTIES CXX_INCLUDE_WHAT_YOU_USE
+               "${CMAKE_COMMAND};-P;${_iwyu_wrapper}_CXX.cmake"
+               C_INCLUDE_WHAT_YOU_USE
+               "${CMAKE_COMMAND};-P;${_iwyu_wrapper}_C.cmake"
   )
 
   message(
