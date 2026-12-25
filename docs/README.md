@@ -140,7 +140,7 @@ each input in argument order, then supplies the node name and work callable.
 A memoized dependency still records an edge in its caller. Recursive
 resolution of an in-progress key returns `cycle_detected` and lists the keys on
 the cycle; `with_key_names()` names key types other than strings and numbers.
-More than `with_max_depth()` nested keys (500 by default) return
+More than `with_max_depth()` nested keys (100 by default) return
 `depth_limit_exceeded`.
 
 A failed key is not resolved again until the outermost `resolve()` returns, so a

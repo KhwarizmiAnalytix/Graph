@@ -8,6 +8,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -793,6 +794,39 @@ TEST(KeyedGraphBuilder, depth_limit_stops_unbounded_discovery)
     EXPECT_EQ(
         limited.resolve(5, countdown, id).code(), graph_build_status_code::depth_limit_exceeded);
     EXPECT_TRUE(limited.resolve(4, countdown, id).ok());
+}
+
+// The default limit must be reached before the stack is, on a secondary thread
+// too: its stack is 512 KB on macOS and 1 MB on Windows.
+TEST(KeyedGraphBuilder, default_depth_fits_the_stack_of_a_thread)
+{
+    std::vector<graph_build_status_code> codes;
+    std::thread(
+        [&codes]
+        {
+            node_id                  id = 0;
+            int_builder              direct;
+            int_builder::resolver_fn next;
+            next = [&next](const int& key, int_builder& ctx, std::string&, node_work&)
+            {
+                node_id dependency = 0;
+                return ctx.resolve(key + 1, next, dependency);
+            };
+            codes.push_back(direct.resolve(0, next, id).code());
+
+            int_builder                          discovering;
+            const int_builder::resolver_provider provider = [](const int&)
+            {
+                const int_builder::discover_fn discover = [](const int& key, const int_builder&)
+                { return std::vector<int>{key + 1}; };
+                const int_builder::build_fn build = [](const int&, std::string&, node_work&)
+                { return graph_status::success(); };
+                return std::make_pair(discover, build);
+            };
+            codes.push_back(discovering.resolve_with_discovery(0, provider, id).code());
+        })
+        .join();
+    EXPECT_EQ(codes, std::vector(2, graph_build_status_code::depth_limit_exceeded));
 }
 
 // Key 2 is first reached at the limit, where its own dependency does not fit,

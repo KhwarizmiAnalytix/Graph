@@ -70,10 +70,11 @@ public:
     /// Names a key in error messages.
     using key_name_fn = std::function<std::string(const Key& key)>;
 
-    /// Default for with_max_depth(). resolve() recurses once per level and
-    /// needs up to about 1.7 KB of stack for each in an unoptimized build, so
-    /// this fits a 1 MB stack.
-    static constexpr std::size_t kDefaultMaxDepth = 500;
+    /// Default for with_max_depth(). Each level is a recursion that needs up
+    /// to 0.8 KB of stack in an optimized build, 2 KB in a debug build and
+    /// 4.3 KB with AddressSanitizer (measured with Clang on ARM64). This limit
+    /// fits the 512 KB that a secondary thread gets on macOS.
+    static constexpr std::size_t kDefaultMaxDepth = 100;
 
     /**
      * @brief Sets how many keys may be in resolution at once, that is, the

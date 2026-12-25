@@ -63,8 +63,9 @@ A key requested again while it is still being resolved is a cycle. Discovery
 returns `cycle_detected`, and the message lists the keys on the cycle.
 
 A key that fails is remembered until the outermost request ends, so its other
-consumers get the same answer at once. More than 500 nested keys fail with
-`depth_limit_exceeded`; `with_max_depth()` changes the limit.
+consumers get the same answer at once. More than 100 nested keys fail with
+`depth_limit_exceeded`; `with_max_depth()` changes the limit. A higher limit
+needs a larger stack.
 
 `resolve_with_discovery()` splits the work into two functions. `discover_fn` is
 called until it returns no new dependency for the key. `build_fn` then supplies
