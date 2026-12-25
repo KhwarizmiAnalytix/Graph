@@ -272,6 +272,9 @@ in a type of its own with a `std::hash`, so Instruments core needs no change.
   in reverse order and sums the sensitivities that reach each curve. Market
   provides `df_aad`, `rate_aad` and `finalize_aad`. Going from curve parameters
   back to quotes also needs the Jacobian of each calibration node.
+  [TestGraphAad.cpp](../Testing/Cxx/TestGraphAad.cpp) shows the pattern without
+  any pricing type: the backward pass is ordinary nodes in the same graph, and a
+  solver node is differentiated at its solution.
 
 ## 5 State of Graph
 
