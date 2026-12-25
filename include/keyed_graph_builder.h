@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -57,6 +58,8 @@ public:
      * an implementation must have called `ctx.resolve()` -- `ctx` is the
      * same keyed_graph_builder -- for every key `out_work` depends on, in
      * the order `out_work`'s input vector should receive their results.
+     * Leaving `out_work` empty, without any dependency, declares an input
+     * whose value graph_session::set_input() supplies.
      * Returning a non-ok graph_status leaves `out_name`/`out_work` unused
      * and aborts this key's resolution, propagating to whichever resolve()
      * call (if any) is waiting on it.
@@ -238,6 +241,14 @@ public:
             return false;
         }
         return frame_stack_.empty() || frame_stack_.back().recorded_.count(it->second) != 0;
+    }
+
+    /// The node `key` resolved to, if it has. Unlike is_resolved(), this
+    /// always answers for the whole builder.
+    std::optional<node_id> find(const Key& key) const
+    {
+        const auto it = resolved_.find(key);
+        return it == resolved_.end() ? std::nullopt : std::optional<node_id>(it->second);
     }
 
     /**

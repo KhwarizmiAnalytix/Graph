@@ -18,6 +18,7 @@
 #include "dependency_graph.h"
 #include "graph_builder.h"
 #include "graph_executor.h"
+#include "graph_session.h"
 #include "graph_types.h"
 
 namespace graph
@@ -327,5 +328,58 @@ static void BM_Graph_Incremental_OneDirtySource(benchmark::State& state)
     state.counters["nodes_recomputed"] = 2.0;
 }
 BENCHMARK(BM_Graph_Incremental_OneDirtySource);
+
+// The same shape in a session: 64 inputs, each feeding its own sink, and one
+// input set again before each evaluation of all sinks. The 63 results that
+// stay valid are neither recomputed nor copied.
+static void BM_Graph_Session_OneChangedInput(benchmark::State& state)
+{
+    graph_builder        builder;
+    std::vector<node_id> inputs;
+    std::vector<node_id> sinks;
+    inputs.reserve(64);
+    sinks.reserve(64);
+    for (int i = 0; i < 64; ++i)
+    {
+        inputs.push_back(builder.add_input("src" + std::to_string(i)));
+        sinks.push_back(builder.add_node("sink" + std::to_string(i),
+            [](const std::vector<std::any>& in) -> std::any
+            { return std::any_cast<int>(in[0]) + 1; }));
+        builder.depends_on(sinks.back(), inputs.back());
+    }
+    std::shared_ptr<dependency_graph> g;
+    if (!builder.build(g).ok())
+    {
+        state.SkipWithError("failed to build graph");
+        return;
+    }
+
+    graph_executor executor(graph_executor_options{4});
+    graph_session  session(g, executor);
+    for (const node_id input : inputs)
+    {
+        session.set_input(input, 1);
+    }
+    if (!session.evaluate(sinks).ok())
+    {
+        state.SkipWithError("first evaluate failed");
+        return;
+    }
+
+    for (auto _ : state)
+    {
+        session.set_input(inputs[0], 2);
+        if (!session.evaluate(sinks).ok())
+        {
+            state.SkipWithError("evaluate failed");
+            break;
+        }
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations());
+    state.counters["nodes_total"]      = 128.0;
+    state.counters["nodes_recomputed"] = 1.0;
+}
+BENCHMARK(BM_Graph_Session_OneChangedInput);
 
 }  // namespace graph

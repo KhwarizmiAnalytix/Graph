@@ -65,41 +65,77 @@ void run_hook_safely(const std::function<void(node_id, const std::string&)>& hoo
 
 }  // namespace
 
+/// The members a kind of run leaves null do not apply to it. `out_results` is
+/// null only for run_missing(), and `cache` is the same map for
+/// run_incremental().
+struct graph_executor::run_request
+{
+    std::unordered_map<node_id, std::any>* out_results = nullptr;
+
+    // run_async(): set to stop the run early.
+    std::shared_ptr<std::atomic<bool>> cancel_flag;
+
+    // run_to(): the requested nodes.
+    const std::vector<node_id>* sinks = nullptr;
+
+    // run_incremental(): which nodes recompute, and the previous results.
+    const std::vector<char>* dirty = nullptr;
+
+    // run_missing(): which nodes run, and where all values are kept.
+    const std::vector<char>*                missing = nullptr;
+    std::vector<std::shared_ptr<std::any>>* values  = nullptr;
+};
+
 // Per-run state. One heap block referenced by every worker lambda for the
 // duration of a run; run() blocks until completion, so it outlives them.
 struct graph_executor::run_state
 {
-    run_state(const dependency_graph&          graph,
-        const std::vector<char>*               sched,
-        const std::vector<node_id>*            sink_list,
-        const std::vector<char>*               dirty_set,
-        std::unordered_map<node_id, std::any>* cache_map)
+    run_state(const dependency_graph& graph, const run_request& request)
         : g(graph), remaining(graph.node_count())
     {
         const std::size_t count = g.node_count();
         results.resize(count);
         failed.assign(count, 0);
 
-        if (dirty_set != nullptr)
+        if (request.dirty != nullptr)
         {
             // Incremental run: schedule every node, but only dirty ones do
             // work; clean nodes serve their cached result.
             incremental  = true;
-            dirty        = *dirty_set;
-            cache        = cache_map;
+            dirty        = *request.dirty;
+            cache        = request.out_results;
             total_to_run = count;
             for (node_id id = 0; id < count; ++id)
             {
                 remaining[id].store(g.dependency_count(id), std::memory_order_relaxed);
             }
         }
-        else if (sched != nullptr)
+        else if (request.missing != nullptr)
+        {
+            // Session run: schedule only the missing nodes. The values they
+            // read from outside the run are shared, not copied. Nothing is
+            // released early, because the session keeps every result.
+            scheduled = *request.missing;
+            count_scheduled_dependencies();
+            for (node_id id = 0; id < count; ++id)
+            {
+                const auto deps = g.dependency_range(id);
+                for (auto it = deps.begin; scheduled[id] && it != deps.end; ++it)
+                {
+                    if (!scheduled[*it])
+                    {
+                        results[*it] = (*request.values)[*it];
+                    }
+                }
+            }
+        }
+        else if (request.sinks != nullptr)
         {
             // Restricted run: schedule only the sink ancestors, count only
             // scheduled dependencies, and set up liveness tracking.
-            scheduled = *sched;
+            scheduled = graph_passes::ancestor_set(g, *request.sinks);
             is_sink.assign(count, 0);
-            for (const node_id s : *sink_list)
+            for (const node_id s : *request.sinks)
             {
                 is_sink[s] = 1;
             }
@@ -109,25 +145,7 @@ struct graph_executor::run_state
             {
                 consumers_left.push_back(std::make_unique<std::atomic<std::uint32_t>>(counts[id]));
             }
-            total_to_run = 0;
-            for (node_id id = 0; id < count; ++id)
-            {
-                if (!scheduled[id])
-                {
-                    continue;
-                }
-                ++total_to_run;
-                std::uint32_t deps = 0;
-                const auto    dr   = g.dependency_range(id);
-                for (auto it = dr.begin; it != dr.end; ++it)
-                {
-                    if (scheduled[*it])
-                    {
-                        ++deps;
-                    }
-                }
-                remaining[id].store(deps, std::memory_order_relaxed);
-            }
+            count_scheduled_dependencies();
         }
         else
         {
@@ -137,6 +155,42 @@ struct graph_executor::run_state
                 remaining[id].store(g.dependency_count(id), std::memory_order_relaxed);
             }
         }
+    }
+
+    /// Sets total_to_run and `remaining` for a run restricted to `scheduled`.
+    void count_scheduled_dependencies()
+    {
+        total_to_run = 0;
+        for (node_id id = 0; id < g.node_count(); ++id)
+        {
+            if (!scheduled[id])
+            {
+                continue;
+            }
+            ++total_to_run;
+            std::uint32_t deps = 0;
+            const auto    dr   = g.dependency_range(id);
+            for (auto it = dr.begin; it != dr.end; ++it)
+            {
+                if (scheduled[*it])
+                {
+                    ++deps;
+                }
+            }
+            remaining[id].store(deps, std::memory_order_relaxed);
+        }
+    }
+
+    /// Outcome of the run, once every worker has finished.
+    graph_execution_status status(bool cancelled) const
+    {
+        if (cancelled)
+        {
+            return graph_execution_status::cancelled("run cancelled");
+        }
+        return failure_recorded.load()
+                   ? graph_execution_status::failure(failed_node_id, failed_message)
+                   : graph_execution_status::success();
     }
 
     const dependency_graph& g;
@@ -157,9 +211,11 @@ struct graph_executor::run_state
     // happens-before.
     std::vector<char> failed;
 
-    // --- Restricted-run (run_to) state; empty/unused for a full run() ---
-    // Which nodes are scheduled (ancestors of the requested sinks).
+    // Which nodes are scheduled, for a run_to() or a session run; empty if
+    // all are.
     std::vector<char> scheduled;
+
+    // --- Restricted-run (run_to) state; empty/unused otherwise ---
     // Which nodes are requested outputs (their slots are never freed early).
     std::vector<char> is_sink;
     // Liveness: how many scheduled consumers still need each node's result.
@@ -212,8 +268,9 @@ graph_executor::graph_executor(graph_executor_options options)
 graph_execution_status graph_executor::run(
     const dependency_graph& g, std::unordered_map<node_id, std::any>& out_results)
 {
-    // Blocking run with no cancellation, all nodes scheduled.
-    return execute(g, out_results, nullptr, nullptr, nullptr, nullptr);
+    run_request request;
+    request.out_results = &out_results;
+    return execute(g, request);
 }
 
 graph_execution_status graph_executor::run_to(const dependency_graph& g,
@@ -227,7 +284,10 @@ graph_execution_status graph_executor::run_to(const dependency_graph& g,
         return graph_execution_status::failure(
             *invalid, "run_to(): sink node id outside the graph");
     }
-    return execute(g, out_results, nullptr, &sinks, nullptr, nullptr);
+    run_request request;
+    request.out_results = &out_results;
+    request.sinks       = &sinks;
+    return execute(g, request);
 }
 
 graph_execution_status graph_executor::run_incremental(const dependency_graph& g,
@@ -266,7 +326,20 @@ graph_execution_status graph_executor::run_incremental(const dependency_graph& g
         }
     }
 
-    return execute(g, in_out_cache, nullptr, nullptr, &dirty, &in_out_cache);
+    run_request request;
+    request.out_results = &in_out_cache;
+    request.dirty       = &dirty;
+    return execute(g, request);
+}
+
+graph_execution_status graph_executor::run_missing(const dependency_graph& g,
+    const std::vector<char>&                                               missing,
+    std::vector<std::shared_ptr<std::any>>&                                values)
+{
+    run_request request;
+    request.missing = &missing;
+    request.values  = &values;
+    return execute(g, request);
 }
 
 std::future<graph_execution_status> graph_executor::run_async(
@@ -277,9 +350,10 @@ std::future<graph_execution_status> graph_executor::run_async(
         const std::lock_guard<std::mutex> lock(cancel_mutex_);
         cancel_flag_ = flag;
     }
-    return std::async(std::launch::async,
-        [this, &g, &out_results, flag]
-        { return execute(g, out_results, flag, nullptr, nullptr, nullptr); });
+    run_request request;
+    request.out_results = &out_results;
+    request.cancel_flag = std::move(flag);
+    return std::async(std::launch::async, [this, &g, request] { return execute(g, request); });
 }
 
 void graph_executor::cancel()
@@ -295,31 +369,18 @@ void graph_executor::cancel()
     }
 }
 
-graph_execution_status graph_executor::execute(const dependency_graph& g,
-    std::unordered_map<node_id, std::any>&                             out_results,
-    const std::shared_ptr<std::atomic<bool>>&                          cancel_flag,
-    const std::vector<node_id>*                                        sinks,
-    const std::vector<char>*                                           dirty,
-    std::unordered_map<node_id, std::any>*                             cache)
+graph_execution_status graph_executor::execute(
+    const dependency_graph& g, const run_request& request)
 {
     const std::size_t count = g.node_count();
-
-    // Restricted run: compute the sink-ancestor set once (DCE), then only
-    // those nodes are scheduled and only sinks' results are reported.
-    std::vector<char> ancestors;
-    if (sinks != nullptr)
-    {
-        ancestors = graph_passes::ancestor_set(g, *sinks);
-    }
-    auto state = std::make_unique<run_state>(
-        g, sinks != nullptr ? &ancestors : nullptr, sinks, dirty, cache);
+    auto              state = std::make_unique<run_state>(g, request);
 
     // Hooks are read once per run so a caller can swap them between runs
     // without synchronizing with in-flight workers.
     const auto& on_node_start = options_.on_node_start;
     const auto& on_node_end   = options_.on_node_end;
 
-    auto is_cancelled = [&cancel_flag]()
+    auto is_cancelled = [&cancel_flag = request.cancel_flag]()
     { return cancel_flag && cancel_flag->load(std::memory_order_acquire); };
 
     auto record_failure = [&state](node_id id, std::string message)
@@ -417,6 +478,12 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
                 record_failure(id, "clean node missing from incremental cache");
             }
         }
+        else if (g.is_input(id))
+        {
+            state->failed[id]  = 1;
+            state->results[id] = std::make_shared<std::any>();
+            record_failure(id, "input \"" + g.node_at(id).name_ + "\" has no value");
+        }
         else
         {
             // Gather inputs (shared, not moved: a fan-out dependency's
@@ -447,9 +514,9 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
         }
 
         // Liveness: this node has now consumed its dependencies' results, so
-        // release any dependency slot whose last consumer just ran (restricted
-        // runs only; a full run() reports every result, so nothing is freed).
-        if (!state->scheduled.empty())
+        // release any dependency slot whose last consumer just ran (run_to()
+        // only; the other runs keep every result, so nothing is freed).
+        if (!state->consumers_left.empty())
         {
             const auto deps = g.dependency_range(id);
             for (auto it = deps.begin; it != deps.end; ++it)
@@ -577,7 +644,19 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
     // reports only the requested sinks (intermediate slots were released by
     // liveness); an incremental run writes every node's result back into the
     // cache (recomputed for dirty nodes, carried over for clean ones); a
-    // full run() reports every node.
+    // full run() reports every node; a session run hands its results over.
+    if (request.missing != nullptr)
+    {
+        for (node_id id = 0; id < count; ++id)
+        {
+            if (state->scheduled[id] && state->failed[id] == 0)
+            {
+                (*request.values)[id] = std::move(state->results[id]);
+            }
+        }
+        return state->status(is_cancelled());
+    }
+    auto& out_results = *request.out_results;
     out_results.clear();
     if (state->incremental)
     {
@@ -603,10 +682,10 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
             }
         }
     }
-    else if (sinks != nullptr)
+    else if (request.sinks != nullptr)
     {
-        out_results.reserve(sinks->size());
-        for (const node_id sink : *sinks)
+        out_results.reserve(request.sinks->size());
+        for (const node_id sink : *request.sinks)
         {
             std::shared_ptr<std::any>& slot = state->results[sink];
             if (slot)
@@ -636,16 +715,7 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
         }
     }
 
-    if (is_cancelled())
-    {
-        return graph_execution_status::cancelled("run cancelled");
-    }
-    if (state->failure_recorded.load())
-    {
-        const std::lock_guard<std::mutex> lock(state->failure_mutex);
-        return graph_execution_status::failure(state->failed_node_id, state->failed_message);
-    }
-    return graph_execution_status::success();
+    return state->status(is_cancelled());
 }
 
 }  // namespace graph

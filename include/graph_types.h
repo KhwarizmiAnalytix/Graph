@@ -17,7 +17,8 @@ using node_id = std::size_t;
 
 /// A node's unit of work. Receives its dependencies' results, in the order
 /// those dependencies were declared via graph_builder::depends_on, and
-/// returns this node's own (type-erased) result.
+/// returns this node's own (type-erased) result. A node without dependencies
+/// and with no work at all (nullptr) is an input: see graph_builder::add_input.
 using node_work = std::function<std::any(const std::vector<std::any>& inputs)>;
 
 /// Outcome of graph_builder::build() and of keyed_graph_builder::resolve().

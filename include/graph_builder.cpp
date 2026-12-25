@@ -18,6 +18,11 @@ node_id graph_builder::add_node(std::string name, node_work work)
     return id;
 }
 
+node_id graph_builder::add_input(std::string name)
+{
+    return add_node(std::move(name), nullptr);
+}
+
 bool graph_builder::with_node_version(node_id node, std::uint64_t version)
 {
     if (node >= nodes_.size())

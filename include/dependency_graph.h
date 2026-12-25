@@ -58,6 +58,10 @@ public:
 
     const node& node_at(node_id id) const { return nodes_[id]; }
 
+    /// Whether the node is an input: it computes nothing, and graph_session
+    /// supplies its value (see graph_builder::add_input).
+    bool is_input(node_id id) const { return !nodes_[id].work_ && dependency_count(id) == 0; }
+
     /// Nodes in an order where every dependency appears before its dependents.
     const std::vector<node_id>& topological_order() const { return topological_order_; }
 

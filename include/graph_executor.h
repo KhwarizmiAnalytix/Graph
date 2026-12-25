@@ -164,16 +164,23 @@ public:
     GRAPH_API void cancel();
 
 private:
+    friend class graph_session;
+
+    // What a run covers and where its results go (graph_executor.cpp).
+    struct run_request;
+
     // Per-run state, held in one heap block so the worker threads can
     // reference it without dangling once run() returns.
     struct run_state;
 
-    graph_execution_status execute(const dependency_graph& g,
-        std::unordered_map<node_id, std::any>&             out_results,
-        const std::shared_ptr<std::atomic<bool>>&          cancel_flag,
-        const std::vector<node_id>*                        sinks,
-        const std::vector<char>*                           dirty,
-        std::unordered_map<node_id, std::any>*             cache);
+    graph_execution_status execute(const dependency_graph& g, const run_request& request);
+
+    // For graph_session: runs the nodes flagged in `missing`, whose other
+    // dependencies must have a value in `values`, and stores the results of
+    // those that succeed there.
+    graph_execution_status run_missing(const dependency_graph& g,
+        const std::vector<char>&                               missing,
+        std::vector<std::shared_ptr<std::any>>&                values);
 
     graph_executor_options options_;
 

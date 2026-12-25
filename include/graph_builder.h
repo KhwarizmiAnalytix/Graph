@@ -32,6 +32,10 @@ public:
     /// Registers a node and returns the id used to reference it in depends_on().
     GRAPH_API node_id add_node(std::string name, node_work work);
 
+    /// Registers a node whose value graph_session::set_input() supplies.
+    /// Running it without a value fails it, like work that throws.
+    GRAPH_API node_id add_input(std::string name);
+
     /**
      * @brief Stamps a previously added node with a version for incremental
      * re-run.

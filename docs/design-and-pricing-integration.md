@@ -9,8 +9,8 @@ one node per trade.** Building curves is worth scheduling and caching. Pricing
 one trade from a prepared market usually costs less than running a node.
 
 Sections 1 to 3 describe the current code. Section 4 is a recommendation, tested
-with a prototype that is not part of any repository. Sections 5 and 6 list work
-that is still open.
+with a prototype that is not part of any repository. Section 5 lists fixed
+defects and open limits, and section 6 the next steps.
 
 ## 1 Design
 
@@ -20,6 +20,7 @@ that is still open.
 | [graph_builder.h](../include/graph_builder.h) | Takes nodes and ordered edges; checks them and freezes the graph |
 | [dependency_graph.h](../include/dependency_graph.h) | The immutable graph: edges, topological order, priorities, versions |
 | [graph_executor.h](../include/graph_executor.h) | Runs a graph on its own thread pool; returns results and status |
+| [graph_session.h](../include/graph_session.h) | Holds input values and results; recomputes only what a change affects |
 | [graph_passes.h](../include/graph_passes.h) | Finds the nodes a result needs and prunes the others |
 
 The properties that matter for pricing are:
@@ -58,8 +59,12 @@ Discovery runs on one thread, depth first. It does no pricing or calibration.
 4. Trade B asks for the discount curve. Node 1 exists, so only an edge is added.
    Trade B becomes node 5.
 
-A key requested again while it is still being resolved is a cycle, and
-discovery returns `cycle_detected`.
+A key requested again while it is still being resolved is a cycle. Discovery
+returns `cycle_detected`, and the message lists the keys on the cycle.
+
+A key that fails is remembered until the outermost request ends, so its other
+consumers get the same answer at once. More than 500 nested keys fail with
+`depth_limit_exceeded`; `with_max_depth()` changes the limit.
 
 `resolve_with_discovery()` splits the work into two functions. `discover_fn` is
 called until it returns no new dependency for the key. `build_fn` then supplies
@@ -88,8 +93,27 @@ being computed. The only guarantee is that a node runs after all its inputs.
 | `run` | Every node |
 | `run_to` | The requested results and what they depend on |
 | `run_incremental` | Changed nodes and everything downstream; other results come from the cache |
+| `graph_session::evaluate` | The requested results, and only what they need that is missing |
 
-If the EURIBOR quote changes, an incremental run recomputes nodes 2, 3 and 4.
+### 2.4 Changing a quote
+
+In a session, a quote is an input node: it has no function, and the session
+holds its value.
+
+```cpp
+graph_session base(g, executor);
+base.set_input(estr_quote, 0.021);
+base.set_input(euribor_quote, 0.025);
+base.evaluate({pv_a, pv_b});
+
+graph_session bumped = base;             // a scenario
+bumped.set_input(euribor_quote, 0.026);  // drops nodes 3 and 4
+bumped.evaluate({pv_a, pv_b});           // computes nodes 3 and 4
+```
+
+Copying a session copies pointers, not results. The base and the scenario share
+the discount curve and the PV of trade B. The graph is not rebuilt.
+
 Discovery is repeated only when the structure changes, for example for a new
 trade, another curve setup or a new valuation date.
 
@@ -112,7 +136,7 @@ resembles `torch.fx`. Graph is a general task graph and computes no gradients.
 | Lifetime | Kept and run many times | Rebuilt in each forward pass |
 | Priority | Longest path to a final result | Mostly the most recently created operation first |
 | Several values reaching a node | Separate, ordered inputs | Gradients for the same input are summed |
-| Reuse between runs | `run_incremental` | None |
+| Reuse between runs | `graph_session`, `run_incremental` | None |
 | After an error | Independent branches continue | The backward pass stops |
 | Running a graph inside a node | Hangs on the same executor | Supported |
 
@@ -151,7 +175,7 @@ flowchart LR
 
 | Concept | Role in the graph |
 | --- | --- |
-| Quote, fixing series | Input node |
+| Quote, fixing series | Input node, set through the session |
 | `discount_key`, `forecast_key` | One node per key, returning a `shared_ptr` to a const curve |
 | Curves solved together | One calibration node, and one small node to extract each curve |
 | Calibration instruments | Fixed data held by the calibration node; only their quotes are inputs |
@@ -211,11 +235,15 @@ Instruments must also provide `std::hash` for its market keys, because
 ### 4.5 Rules for the adapter
 
 - **Missing inputs.** Try every dependency before returning a failure, so that
-  one pass finds all the missing quotes. Remove duplicates: a failed key is not
-  remembered and is reported once per consumer.
+  one pass finds all the missing quotes. Each missing key is resolved once per
+  request. Before failed keys were remembered, this rule took exponential time:
+  25 levels with one missing quote needed 392,835 calls, and now need 27.
 - **Valuation date.** Use one graph per date, because requirements depend on it.
-- **Scenarios.** Put the scenario in the key only for the nodes it affects. The
-  others stay shared.
+- **Scenarios.** Copy the session when a scenario changes input values. Put the
+  scenario in the key only if it changes the structure, and then only for the
+  nodes it affects.
+- **Pure functions.** A session reuses a result until one of its inputs is set
+  again. A node must therefore read nothing but its inputs and fixed data.
 - **Calibration.** Keep solver iterations inside one node. Do not run a graph on
   the same executor from inside a node.
 - **Sensitivities.** Keep the backward pass in Instruments. It visits the nodes
@@ -246,31 +274,24 @@ means "already a dependency of this key". Outside a resolution it still means
 - Running a graph from inside a node, on the same executor, hangs.
 - A node whose new result equals its old one still recomputes everything
   downstream.
-- Versions are frozen into the graph, so publishing a new version needs another
-  build. Section 6 describes the proposed replacement.
-- The cycle error does not name the keys.
+- Setting an input to its current value also counts as a change.
+- A session evaluates one request at a time. Scenarios run one after the other
+  on an executor.
+- Versions are frozen into the graph, so `run_incremental` needs another build to
+  publish a new one. A session does not use versions.
 - `find_package(Graph)` fails unless Parallel is installed separately. The
   exported target does not link Parallel, although `graph_executor.h` includes
   `parallel.h`.
 
-Until the first proposal in section 6 exists, a quote change can avoid a
-rebuild. The input node reads a shared snapshot that is updated between runs.
-The caller erases that node's cache entry and calls `run_incremental`. The
-snapshot must not change during a run.
+## 6 Next steps
 
-## 6 Recommended next steps
-
-1. **Add a session to Graph.** It would own the cache and offer
-   `set_input(id, value)` and `evaluate(targets)`. A quote change would then need
-   neither a rebuild nor direct cache edits. These names are proposals.
-2. **Name the keys in the cycle error.** The R2 plan requires it.
-3. **Add the engine target to Instruments**, with hashes for the market keys.
-4. **Build one real slice:** ESTR quotes, a calibrated discount curve, a
+1. **Add the engine target to Instruments**, with hashes for the market keys.
+2. **Build one real slice:** ESTR quotes, a calibrated discount curve, a
    EURIBOR 6M curve and two swaps. Compare it with direct calls to the same
    functions.
-5. **Measure again** with calibrated curves and several scenarios before tuning
+3. **Measure again** with calibrated curves and several scenarios before tuning
    the scheduler.
 
 The operation catalog, planner and binding tables proposed in
-[README.md](README.md) can wait. The session covers the immediate need with much
-less code.
+[README.md](README.md) are postponed. The session covers the immediate need with
+much less code.
