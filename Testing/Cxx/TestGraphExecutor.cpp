@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -462,4 +463,108 @@ TEST(GraphExecutor, throwing_cache_copy_fails_the_node_and_recovers)
     ASSERT_TRUE(executor.run_incremental(*g, {}, cache).ok());
     EXPECT_EQ(source_runs.load(), 2);
     EXPECT_TRUE(cache.at(source).has_value());
+}
+
+// Hooks surround each node that runs, with its id and name. A node that is
+// skipped has none, and a failing node still ends.
+TEST(GraphExecutor, hooks_surround_every_node_that_runs)
+{
+    graph_builder builder;
+    const node_id good = builder.add_node("good", [](const std::vector<std::any>&) { return 1; });
+    const node_id bad  = builder.add_node(
+        "bad", [](const std::vector<std::any>&) -> std::any { throw std::runtime_error("boom"); });
+    const node_id skipped =
+        builder.add_node("skipped", [](const std::vector<std::any>&) { return 1; });
+    builder.depends_on(bad, good).depends_on(skipped, bad);
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(builder.build(g).ok());
+
+    std::vector<std::string> events;  // one worker, so no lock is needed
+    graph_executor_options   options;
+    options.number_of_threads = 1;
+    options.on_node_start     = [&](node_id id, const std::string& name)
+    { events.push_back("start " + std::to_string(id) + " " + name); };
+    options.on_node_end = [&](node_id id, const std::string& name)
+    { events.push_back("end " + std::to_string(id) + " " + name); };
+
+    graph_executor                        executor(options);
+    std::unordered_map<node_id, std::any> results;
+    EXPECT_EQ(executor.run(*g, results).failed_node(), bad);
+    EXPECT_EQ(events,
+        (std::vector<std::string>{"start 0 good", "end 0 good", "start 1 bad", "end 1 bad"}));
+}
+
+namespace
+{
+
+/// Raises something that is not a std::exception, as foreign code may.
+[[noreturn]] void raise_non_standard_exception()
+{
+    std::rethrow_exception(std::make_exception_ptr(42));
+}
+
+}  // namespace
+
+// Whatever a hook throws, the run and its results are unaffected.
+TEST(GraphExecutor, throwing_hooks_do_not_affect_the_run)
+{
+    graph_builder builder;
+    const node_id a = builder.add_node("a", [](const std::vector<std::any>&) { return 20; });
+    const node_id b = builder.add_node(
+        "b", [](const std::vector<std::any>& inputs) { return std::any_cast<int>(inputs[0]) + 1; });
+    builder.depends_on(b, a);
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(builder.build(g).ok());
+
+    graph_executor_options options;
+    options.on_node_start = [](node_id, const std::string&) { throw std::runtime_error("start"); };
+    options.on_node_end   = [](node_id, const std::string&) { raise_non_standard_exception(); };
+
+    graph_executor                        executor(options);
+    std::unordered_map<node_id, std::any> results;
+    ASSERT_TRUE(executor.run(*g, results).ok());
+    EXPECT_EQ(std::any_cast<int>(results.at(b)), 21);
+}
+
+// Work may throw anything; without a what() the message names the node.
+TEST(GraphExecutor, non_standard_exception_fails_the_node_by_name)
+{
+    graph_builder                     builder;
+    const node_id                     a = builder.add_node("calibration",
+        [](const std::vector<std::any>&) -> std::any { raise_non_standard_exception(); });
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(builder.build(g).ok());
+
+    graph_executor                        executor;
+    std::unordered_map<node_id, std::any> results;
+    const graph_execution_status          status = executor.run(*g, results);
+    EXPECT_EQ(status.code(), graph_execution_status_code::node_failed);
+    EXPECT_EQ(status.failed_node(), a);
+    EXPECT_NE(status.message().find("\"calibration\""), std::string::npos) << status.message();
+}
+
+// A requested node may itself have dependents. Those that were not requested
+// do not run, and its result is kept although a requested dependent read it.
+TEST(GraphExecutor, run_to_reports_a_sink_that_has_dependents)
+{
+    graph_builder    builder;
+    std::atomic<int> outside_runs{0};
+    const node_id    curve =
+        builder.add_node("curve", [](const std::vector<std::any>&) -> std::any { return 5; });
+    const node_id inside  = builder.add_node("inside",
+        [](const std::vector<std::any>& inputs) -> std::any
+        { return std::any_cast<int>(inputs[0]) * 2; });
+    const node_id outside = builder.add_node("outside",
+        [&outside_runs](const std::vector<std::any>&) -> std::any { return ++outside_runs; });
+    builder.depends_on(inside, curve).depends_on(outside, curve);
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(builder.build(g).ok());
+
+    graph_executor                        executor;
+    std::unordered_map<node_id, std::any> results;
+    ASSERT_TRUE(executor.run_to(*g, {curve, inside}, results).ok());
+    ASSERT_EQ(results.size(), 2U);
+    EXPECT_EQ(std::any_cast<int>(results.at(curve)), 5);
+    EXPECT_EQ(std::any_cast<int>(results.at(inside)), 10);
+    EXPECT_EQ(outside_runs.load(), 0);
 }

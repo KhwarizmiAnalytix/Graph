@@ -102,3 +102,14 @@ TEST(GraphBuilder, single_node_with_no_edges_builds)
     ASSERT_EQ(g->node_count(), 1U);
     EXPECT_EQ(g->topological_order(), (std::vector<node_id>{a}));
 }
+
+TEST(GraphBuilder, version_of_an_unknown_node_is_rejected)
+{
+    graph_builder builder;
+    const node_id a = builder.add_node("A", noop_work());
+
+    EXPECT_TRUE(builder.with_node_version(a, 3));
+    EXPECT_FALSE(builder.with_node_version(a + 1, 4));
+    EXPECT_EQ(builder.node_version(a), 3U);
+    EXPECT_EQ(builder.node_version(a + 1), 0U);
+}

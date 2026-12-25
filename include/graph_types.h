@@ -20,12 +20,13 @@ using node_id = std::size_t;
 /// returns this node's own (type-erased) result.
 using node_work = std::function<std::any(const std::vector<std::any>& inputs)>;
 
-/// Outcome of graph_builder::build().
+/// Outcome of graph_builder::build() and of keyed_graph_builder::resolve().
 enum class graph_build_status_code : std::uint8_t
 {
     ok,
     cycle_detected,
-    unknown_node_reference
+    unknown_node_reference,
+    depth_limit_exceeded
 };
 
 /**

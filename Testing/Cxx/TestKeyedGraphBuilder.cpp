@@ -3,6 +3,8 @@
 
 #include <any>
 #include <atomic>
+#include <cstddef>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -609,4 +611,242 @@ TEST(KeyedGraphBuilder, throwing_resolver_can_be_retried)
     ASSERT_EQ(g->dependency_count(trade), 2U);
     EXPECT_EQ(g->node_at(g->node_at(trade).dependencies_[0]).name_, "FX");
     EXPECT_EQ(g->node_at(g->node_at(trade).dependencies_[1]).name_, "CURVE");
+}
+
+namespace
+{
+
+using int_builder = keyed_graph_builder<int>;
+
+node_work constant_work()
+{
+    return [](const std::vector<std::any>&) -> std::any { return 1; };
+}
+
+}  // namespace
+
+// Every key of a ladder needs the two keys below it and tries both before it
+// fails, so that all missing inputs are found. Without a memory of failed
+// keys the calls double every other level: this ladder took 392,835.
+TEST(KeyedGraphBuilder, failed_key_is_resolved_once_per_request)
+{
+    constexpr int            kDepth = 25;
+    int_builder              kb;
+    std::size_t              calls        = 0;
+    bool                     leaf_missing = true;
+    int_builder::resolver_fn resolver;
+    resolver = [&](const int& key, int_builder& ctx, std::string&, node_work& out_work)
+    {
+        ++calls;
+        if (key <= 0)
+        {
+            out_work = constant_work();
+            return leaf_missing ? graph_status::failure(
+                                      graph_build_status_code::unknown_node_reference, "no quote")
+                                : graph_status::success();
+        }
+        node_id      dependency;
+        graph_status first  = ctx.resolve(key - 1, resolver, dependency);
+        graph_status second = ctx.resolve(key - 2, resolver, dependency);
+        out_work            = constant_work();
+        return first.ok() ? second : first;
+    };
+
+    node_id      id;
+    graph_status status = kb.resolve(kDepth, resolver, id);
+    EXPECT_EQ(status.code(), graph_build_status_code::unknown_node_reference);
+    EXPECT_EQ(status.message(), "no quote");
+    EXPECT_EQ(calls, static_cast<std::size_t>(kDepth) + 2);  // keys -1 to kDepth
+
+    // The failure is forgotten once the request ends: with the quote present,
+    // the same builder resolves the same key.
+    leaf_missing = false;
+    calls        = 0;
+    status       = kb.resolve(kDepth, resolver, id);
+    EXPECT_TRUE(status.ok()) << status.message();
+    EXPECT_EQ(calls, static_cast<std::size_t>(kDepth) + 2);
+}
+
+// X needs Y, which fails only because A is in progress above it. A does
+// without X and resolves, after which X is a valid key and must not be
+// reported as failed.
+TEST(KeyedGraphBuilder, failure_caused_by_a_cycle_is_not_remembered_once_it_is_gone)
+{
+    keyed_builder              kb;
+    keyed_builder::resolver_fn resolver;
+    std::string                cycle;
+    resolver =
+        [&](const std::string& key, keyed_builder& ctx, std::string& out_name, node_work& out_work)
+    {
+        node_id dependency;
+        out_name = key;
+        out_work = constant_work();
+        if (key == "ROOT")
+        {
+            graph_status status = ctx.resolve("A", resolver, dependency);
+            return status.ok() ? ctx.resolve("B", resolver, dependency) : status;
+        }
+        if (key == "B")  // reaches X at the same depth as A did
+        {
+            return ctx.resolve("X", resolver, dependency);
+        }
+        if (key == "X" || key == "Y")
+        {
+            return ctx.resolve(key == "X" ? "Y" : "A", resolver, dependency);
+        }
+        cycle = ctx.resolve("X", resolver, dependency).message();
+        return graph_status::success();
+    };
+
+    node_id            root;
+    const graph_status status = kb.resolve("ROOT", resolver, root);
+    EXPECT_TRUE(status.ok()) << status.message();
+    EXPECT_NE(cycle.find("A -> X -> Y -> A"), std::string::npos) << cycle;
+
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(kb.build(g).ok());
+    EXPECT_EQ(g->node_count(), 5U);
+}
+
+namespace
+{
+
+/// A key type that only a with_key_names() function can put in a message.
+struct curve_key
+{
+    int  id_;
+    bool operator==(const curve_key& other) const { return id_ == other.id_; }
+};
+
+struct curve_key_hash
+{
+    std::size_t operator()(const curve_key& key) const { return std::hash<int>()(key.id_); }
+};
+
+}  // namespace
+
+template <> struct std::hash<curve_key> : curve_key_hash
+{
+};
+
+// The message names the keys on the cycle, and only those: 0 leads to it.
+TEST(KeyedGraphBuilder, cycle_message_names_the_keys_on_the_cycle)
+{
+    const auto next = [](int id) { return id == 3 ? 1 : id + 1; };  // 0, 1, 2, 3, 1
+
+    int_builder              numbers;
+    int_builder::resolver_fn number;
+    number = [&](const int& key, int_builder& ctx, std::string&, node_work&)
+    {
+        node_id dependency;
+        return ctx.resolve(next(key), number, dependency);
+    };
+    node_id id;
+    EXPECT_NE(
+        numbers.resolve(0, number, id).message().find(": 1 -> 2 -> 3 -> 1"), std::string::npos);
+
+    keyed_graph_builder<curve_key>              curves;
+    keyed_graph_builder<curve_key>::resolver_fn curve;
+    curve = [&](const curve_key& key, keyed_graph_builder<curve_key>& ctx, std::string&, node_work&)
+    {
+        node_id dependency;
+        return ctx.resolve(curve_key{next(key.id_)}, curve, dependency);
+    };
+    const graph_status unnamed = curves.resolve(curve_key{0}, curve, id);
+    EXPECT_EQ(unnamed.code(), graph_build_status_code::cycle_detected);
+    EXPECT_EQ(unnamed.message().find("->"), std::string::npos);
+
+    curves.with_key_names([](const curve_key& key) { return "curve " + std::to_string(key.id_); });
+    EXPECT_NE(curves.resolve(curve_key{0}, curve, id)
+                  .message()
+                  .find(": curve 1 -> curve 2 -> curve 3 -> curve 1"),
+        std::string::npos);
+}
+
+// Discovery that never ends is an error, not a stack overflow, and a chain of
+// exactly the maximum depth still resolves.
+TEST(KeyedGraphBuilder, depth_limit_stops_unbounded_discovery)
+{
+    int_builder::resolver_fn endless;
+    endless = [&](const int& key, int_builder& ctx, std::string&, node_work&)
+    {
+        node_id dependency;
+        return ctx.resolve(key + 1, endless, dependency);
+    };
+    int_builder        unbounded;
+    node_id            id;
+    const graph_status status = unbounded.resolve(0, endless, id);
+    EXPECT_EQ(status.code(), graph_build_status_code::depth_limit_exceeded);
+    EXPECT_NE(status.message().find("at \"" + std::to_string(int_builder::kDefaultMaxDepth) + "\""),
+        std::string::npos)
+        << status.message();
+
+    int_builder::resolver_fn countdown;
+    countdown = [&](const int& key, int_builder& ctx, std::string&, node_work& out_work)
+    {
+        out_work = constant_work();
+        node_id dependency;
+        return key == 1 ? graph_status::success() : ctx.resolve(key - 1, countdown, dependency);
+    };
+    int_builder limited;
+    limited.with_max_depth(4);
+    EXPECT_EQ(
+        limited.resolve(5, countdown, id).code(), graph_build_status_code::depth_limit_exceeded);
+    EXPECT_TRUE(limited.resolve(4, countdown, id).ok());
+}
+
+// Key 2 is first reached at the limit, where its own dependency does not fit,
+// and then directly from the root, where it does.
+TEST(KeyedGraphBuilder, key_beyond_the_depth_limit_resolves_from_a_shorter_path)
+{
+    int_builder              kb;
+    int_builder::resolver_fn resolver;
+    std::vector<int>         codes;
+    resolver = [&](const int& key, int_builder& ctx, std::string&, node_work& out_work)
+    {
+        out_work = constant_work();
+        node_id dependency;
+        if (key == 0)
+        {
+            codes.push_back(static_cast<int>(ctx.resolve(1, resolver, dependency).code()));
+            return ctx.resolve(2, resolver, dependency);
+        }
+        return key == 3 ? graph_status::success() : ctx.resolve(key + 1, resolver, dependency);
+    };
+    kb.with_max_depth(3);
+
+    node_id            id;
+    const graph_status status = kb.resolve(0, resolver, id);
+    EXPECT_TRUE(status.ok()) << status.message();
+    EXPECT_EQ(
+        codes, std::vector<int>{static_cast<int>(graph_build_status_code::depth_limit_exceeded)});
+}
+
+// A dependency that discovery cannot build fails its consumer with the
+// dependency's own status, and the consumer's build_fn never runs.
+TEST(KeyedGraphBuilder, discovery_reports_the_failed_dependency)
+{
+    keyed_builder                          kb;
+    bool                                   trade_built = false;
+    const keyed_builder::resolver_provider provider    = [&](const std::string& requested)
+    {
+        const bool                       is_trade = requested == "TRADE";
+        const keyed_builder::discover_fn discover = [is_trade](
+                                                        const std::string&, const keyed_builder&)
+        { return is_trade ? std::vector<std::string>{"CURVE"} : std::vector<std::string>{}; };
+        const keyed_builder::build_fn build = [is_trade, &trade_built](
+                                                  const std::string& key, std::string&, node_work&)
+        {
+            trade_built = trade_built || is_trade;
+            return graph_status::failure(
+                graph_build_status_code::unknown_node_reference, "no quotes for " + key);
+        };
+        return std::make_pair(discover, build);
+    };
+
+    node_id            id;
+    const graph_status status = kb.resolve_with_discovery("TRADE", provider, id);
+    EXPECT_EQ(status.code(), graph_build_status_code::unknown_node_reference);
+    EXPECT_EQ(status.message(), "no quotes for CURVE");
+    EXPECT_FALSE(trade_built);
 }
