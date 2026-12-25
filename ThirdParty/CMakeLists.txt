@@ -853,6 +853,12 @@ function(xsigma_add_parallel)
     endif()
     set(PARALLEL_ENABLE_TESTING OFF CACHE BOOL "Parallel tests build only standalone" FORCE)
     set(PARALLEL_ENABLE_EXAMPLES OFF CACHE BOOL "Parallel examples build only standalone" FORCE)
+    # Parallel stamps its package files with PROJECT_VERSION even as a
+    # subproject, and fails if the host project() has no VERSION. The value is
+    # local to this function.
+    if(NOT PROJECT_VERSION)
+        set(PROJECT_VERSION "1.0.0")
+    endif()
     add_third_party_library(
         parallel
         SOURCE_DIR "${_parallel_src}"
@@ -861,12 +867,12 @@ function(xsigma_add_parallel)
         EXCLUDE_FROM_ALL
         AUTO_ADD_TO_DEPENDENCIES OFF
     )
-    # Parallel's CMake exposes the repo root (`<Parallel/parallel.h>`). Add the
-    # nested Parallel/ directory so XSigma clients can include `<parallel.h>`,
+    # Parallel's CMake exposes the repo root (`<include/parallel.h>`). Add the
+    # nested include/ directory so XSigma clients can include `<parallel.h>`,
     # matching Profiler's `<profiler.h>`. Do not edit the submodule.
     if(TARGET Parallel)
         target_include_directories(
-            Parallel PUBLIC $<BUILD_INTERFACE:${_parallel_src}/Parallel>
+            Parallel PUBLIC $<BUILD_INTERFACE:${_parallel_src}/include>
         )
         if(WIN32)
             target_compile_definitions(Parallel PUBLIC NOMINMAX)

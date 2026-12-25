@@ -5,7 +5,7 @@
 # include/ (e.g. #include "common/graph_export.h", #include "graph_types.h"). Graph always
 # links Parallel (vendored as ThirdParty/Parallel, a plain subdirectory of this workspace —
 # see bazel/parallel.bzl); clients include <parallel.h>, resolved via the
-# -IThirdParty/Parallel/Parallel copt in .bazelrc.
+# -IThirdParty/Parallel/include copt in .bazelrc.
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_pkg//pkg:install.bzl", "pkg_install")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")

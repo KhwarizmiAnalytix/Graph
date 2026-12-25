@@ -22,13 +22,13 @@ build:windows --cxxopt=/std:c++20 --host_cxxopt=/std:c++20
 # needed, neither of which this repo can add via target-level `includes`
 # without editing the vendored BUILD.bazel (see .augment/rules/ThirdParty.md),
 # same reasoning as the C++20 block above:
-#   - ThirdParty/Parallel/Parallel  so Graph's own #include <parallel.h>
+#   - ThirdParty/Parallel/include   so Graph's own #include <parallel.h>
 #     (include/graph_executor.h) resolves — mirrors CMake's
-#     target_include_directories(Parallel PUBLIC .../Parallel) in
+#     target_include_directories(Parallel PUBLIC .../include) in
 #     ThirdParty/CMakeLists.txt's xsigma_add_parallel().
 #   - ThirdParty/Parallel            so Parallel's OWN internal headers, which
-#     quote-include themselves as "Parallel/common/parallel_export.h" (relative
+#     quote-include themselves as "include/common/parallel_export.h" (relative
 #     to ITS repo root), keep resolving once vendored one level deeper here.
-build:linux --copt=-IThirdParty/Parallel/Parallel --copt=-IThirdParty/Parallel
-build:macos --copt=-IThirdParty/Parallel/Parallel --copt=-IThirdParty/Parallel
-build:windows --copt=/IThirdParty/Parallel/Parallel --copt=/IThirdParty/Parallel
+build:linux --copt=-IThirdParty/Parallel/include --copt=-IThirdParty/Parallel
+build:macos --copt=-IThirdParty/Parallel/include --copt=-IThirdParty/Parallel
+build:windows --copt=/IThirdParty/Parallel/include --copt=/IThirdParty/Parallel

@@ -29,7 +29,7 @@ Instruments and Market should use Graph, see
 | [graph_executor.h](../include/graph_executor.h), [implementation](../include/graph_executor.cpp) | Persistent worker pool, scheduling, results, failures and cancellation |
 | [graph_session.h](../include/graph_session.h), [implementation](../include/graph_session.cpp) | Input values and results of one graph, targeted recomputation and scenario copies |
 | [graph_passes.h](../include/graph_passes.h), [implementation](../include/graph_passes.cpp) | Ancestor selection, consumer counts and graph pruning |
-| [parallel.h](../ThirdParty/Parallel/Parallel/parallel.h) | Parallel public API used by the executor (`<parallel.h>`) |
+| [parallel.h](../ThirdParty/Parallel/include/parallel.h) | Parallel public API used by the executor (`<parallel.h>`) |
 | [Testing/Cxx](../Testing/Cxx) | Unit tests, synthetic benchmarks and toy market-data examples |
 
 **Build and test**

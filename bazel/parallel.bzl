@@ -6,7 +6,7 @@
 # =============================================================================
 # ThirdParty/Parallel is vendored as a plain subdirectory of this workspace
 # (matching the #include <parallel.h> path baked into
-# include/graph_executor.h, resolved via the -IThirdParty/Parallel/Parallel
+# include/graph_executor.h, resolved via the -IThirdParty/Parallel/include
 # copt in .bazelrc), not a separate Bazel repository. Its own BUILD.bazel
 # loads its compile-option helpers via the absolute label
 # "//bazel:parallel.bzl" — evaluated inside this (the only) workspace, that
