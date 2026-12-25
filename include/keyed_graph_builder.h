@@ -125,7 +125,7 @@ public:
             return graph_status::success();
         }
 
-        if (in_progress_.find(key) != in_progress_.end())
+        if (const auto it = in_progress_.find(key); it != in_progress_.end() && it->second)
         {
             mark_path_dependent();
             return graph_status::failure(graph_build_status_code::cycle_detected,
@@ -387,17 +387,22 @@ private:
         struct unwind
         {
             keyed_graph_builder& self_;
-            const Key&           key_;
+            bool*                in_progress_ = nullptr;
 
-            unwind(keyed_graph_builder& self, const Key& key) : self_(self), key_(key) {}
+            explicit unwind(keyed_graph_builder& self) : self_(self) {}
             unwind(const unwind&)            = delete;
             unwind& operator=(const unwind&) = delete;
+            // Must not hash the key, because a hash may throw.
             ~unwind()
             {
-                self_.in_progress_.erase(key_);
+                if (in_progress_ != nullptr)
+                {
+                    *in_progress_ = false;
+                }
                 self_.frame_stack_.pop_back();
                 if (self_.frame_stack_.empty())
                 {
+                    self_.in_progress_.clear();
                     self_.failed_.clear();
                     self_.path_failures_.clear();
                 }
@@ -405,8 +410,10 @@ private:
         };
 
         frame_stack_.push_back(frame{&key, {}, {}});
-        const unwind guard(*this, key);
-        in_progress_.insert(key);
+        unwind guard(*this);
+        bool&  in_progress = in_progress_[key];
+        in_progress        = true;
+        guard.in_progress_ = &in_progress;
 
         graph_status status = resolve_fn(key, *this, out_name, out_work);
         out_dependencies    = std::move(frame_stack_.back().dependencies_);
@@ -499,8 +506,11 @@ private:
 
     graph_builder                    builder_;
     std::unordered_map<Key, node_id> resolved_;
-    std::unordered_set<Key>          in_progress_;
-    std::vector<frame>               frame_stack_;
+    /// The keys of the current outermost resolve(); true while one is being
+    /// resolved. unwind keeps a pointer to the flag, which stays valid when
+    /// the map grows.
+    std::unordered_map<Key, bool> in_progress_;
+    std::vector<frame>            frame_stack_;
 
     // Failures of the current outermost resolve(); empty outside one.
     std::unordered_map<Key, graph_status> failed_;

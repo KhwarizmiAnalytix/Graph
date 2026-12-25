@@ -850,3 +850,60 @@ TEST(KeyedGraphBuilder, discovery_reports_the_failed_dependency)
     EXPECT_EQ(status.message(), "no quotes for CURVE");
     EXPECT_FALSE(trade_built);
 }
+
+namespace
+{
+/// A key whose hash fails on request, as one that allocates can.
+struct fragile_key
+{
+    int         value_ = 0;
+    static bool fails;
+
+    bool operator==(const fragile_key& other) const { return value_ == other.value_; }
+};
+bool fragile_key::fails = false;
+}  // namespace
+
+template <> struct std::hash<fragile_key>
+{
+    std::size_t operator()(const fragile_key& key) const
+    {
+        if (fragile_key::fails)
+        {
+            throw std::runtime_error("no hash");
+        }
+        return std::hash<int>{}(key.value_);
+    }
+};
+
+// Leaving a resolution must not hash the key: that happens while unwinding,
+// where a throwing hash would end the process.
+TEST(KeyedGraphBuilder, a_throwing_hash_reaches_the_caller)
+{
+    using builder = keyed_graph_builder<fragile_key>;
+    builder              kb;
+    builder::resolver_fn resolver;
+    resolver = [&](const fragile_key& key, builder& ctx, std::string&, node_work&)
+    {
+        node_id dependency = 0;
+        if (key.value_ > 0)
+        {
+            return ctx.resolve(fragile_key{key.value_ - 1}, resolver, dependency);
+        }
+        fragile_key::fails = true;
+        return graph_status::success();
+    };
+
+    node_id id = 0;
+    EXPECT_THROW(kb.resolve(fragile_key{2}, resolver, id), std::runtime_error);
+
+    // Nothing is left in progress, so the same keys resolve once the hash works.
+    fragile_key::fails = false;
+    resolver           = [&](const fragile_key& key, builder& ctx, std::string&, node_work&)
+    {
+        node_id dependency = 0;
+        return key.value_ > 0 ? ctx.resolve(fragile_key{key.value_ - 1}, resolver, dependency)
+                              : graph_status::success();
+    };
+    EXPECT_TRUE(kb.resolve(fragile_key{2}, resolver, id).ok());
+}
