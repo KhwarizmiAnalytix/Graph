@@ -407,6 +407,11 @@ def print_status(message: str, status: str = "INFO", end: str = "\n") -> None:
     print(f"{color}[{status}]{COLOR_RESET} {message}", end=end)
 
 
+def print_field(label: str, value: object) -> None:
+    """Print "label : value" in the layout of the CMake configuration summary."""
+    print(f"  {label:<21}: {value}")
+
+
 def debug_print(message: str) -> None:
     if DEBUG_FLAG:
         print(message)
@@ -868,7 +873,7 @@ class GraphConfiguration:
             self.__value["build_enum"] = self.__graph_flags.create_cmake_flags(
                 cmake_flags, self.__value["build_enum"], self.__value["system"]
             )
-            print(f"build enum: {self.__value['build_enum']}")
+            print_field("Build type", self.__value["build_enum"])
             cmake_flags.append(f"-DCMAKE_BUILD_TYPE={self.__value['build_enum']}")
 
             exit_code = config_helper.configure_build(
@@ -1109,7 +1114,7 @@ def main() -> None:
 
         source_path = str(compilation_calc.source_path)
         build_path = compilation_calc.move_to_build_folder()
-        print_status(f"Build directory: {build_path}", "INFO")
+        print_field("Build directory", build_path)
 
         try:
             start = time.perf_counter()
@@ -1134,14 +1139,15 @@ def main() -> None:
                 sys.exit(phase_result)
             end = time.perf_counter()
 
-            print_status(f"Config time: {config_end - start:.4f} seconds", "INFO")
-            print_status(f"Build time: {build_end - config_end:.4f} seconds", "INFO")
-            print_status(
-                f"Cppcheck time: {cppcheck_end - build_end:.4f} seconds", "INFO"
-            )
-            print_status(f"Test time: {test_end - cppcheck_end:.4f} seconds", "INFO")
-            print_status(f"Coverage time: {end - test_end:.4f} seconds", "INFO")
-            print_status(f"Total time: {end - start:.4f} seconds", "INFO")
+            for label, seconds in (
+                ("Config time", config_end - start),
+                ("Build time", build_end - config_end),
+                ("Cppcheck time", cppcheck_end - build_end),
+                ("Test time", test_end - cppcheck_end),
+                ("Coverage time", end - test_end),
+                ("Total time", end - start),
+            ):
+                print_field(label, f"{seconds:.4f} seconds")
             print_status("Build process completed successfully!", "SUCCESS")
 
             compilation_calc.summary_reporter.display_summary()
