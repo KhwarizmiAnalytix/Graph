@@ -4,8 +4,11 @@
 #include <any>
 #include <atomic>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "GraphTest.h"
 #include "dependency_graph.h"
@@ -443,4 +446,167 @@ TEST(KeyedGraphBuilder, discount_curve_style_discovery_and_build_are_disentangle
     std::unordered_map<node_id, std::any> results;
     ASSERT_TRUE(executor.run(*g, results).ok());
     EXPECT_DOUBLE_EQ(std::any_cast<double>(results.at(eur)), 110.0);
+}
+
+namespace
+{
+
+using keyed_builder = keyed_graph_builder<std::string>;
+
+/// Two trades price off one curve; the curve needs nothing.
+/// @p filters_resolved selects how a trade's discover_fn is written: listing
+/// the curve on every pass, or only while ctx.is_resolved() is false for it.
+keyed_builder::resolver_provider shared_curve_provider(bool filters_resolved)
+{
+    return [filters_resolved](const std::string& requested)
+    {
+        const bool                       is_curve = requested == "CURVE";
+        const keyed_builder::discover_fn discover =
+            [is_curve, filters_resolved](const std::string&, const keyed_builder& ctx)
+        {
+            if (is_curve || (filters_resolved && ctx.is_resolved("CURVE")))
+            {
+                return std::vector<std::string>{};
+            }
+            return std::vector<std::string>{"CURVE"};
+        };
+        const keyed_builder::build_fn build =
+            [is_curve](const std::string& key, std::string& out_name, node_work& out_work)
+        {
+            out_name = key;
+            out_work = [is_curve](const std::vector<std::any>& inputs) -> std::any
+            { return is_curve ? 21.0 : 2.0 * std::any_cast<double>(inputs.at(0)); };
+            return graph_status::success();
+        };
+        return std::make_pair(discover, build);
+    };
+}
+
+}  // namespace
+
+// Every consumer that discovers a shared dependency gets its own edge to the
+// one shared node, whether or not an earlier consumer resolved it first, and
+// however its discover_fn reports the dependency.
+TEST(KeyedGraphBuilder, discovery_records_an_edge_for_every_consumer_of_a_shared_key)
+{
+    for (const bool filters_resolved : {false, true})
+    {
+        SCOPED_TRACE(filters_resolved);
+        keyed_builder                          kb;
+        const keyed_builder::resolver_provider provider = shared_curve_provider(filters_resolved);
+
+        node_id first;
+        node_id second;
+        ASSERT_TRUE(kb.resolve_with_discovery("TRADE_1", provider, first).ok());
+        ASSERT_TRUE(kb.resolve_with_discovery("TRADE_2", provider, second).ok());
+
+        std::shared_ptr<dependency_graph> g;
+        ASSERT_TRUE(kb.build(g).ok());
+        ASSERT_EQ(g->node_count(), 3U);  // CURVE, TRADE_1, TRADE_2
+        ASSERT_EQ(g->dependency_count(first), 1U);
+        ASSERT_EQ(g->dependency_count(second), 1U);
+        EXPECT_EQ(g->node_at(first).dependencies_[0], g->node_at(second).dependencies_[0]);
+
+        graph_executor                        executor;
+        std::unordered_map<node_id, std::any> results;
+        ASSERT_TRUE(executor.run(*g, results).ok());
+        EXPECT_DOUBLE_EQ(std::any_cast<double>(results.at(first)), 42.0);
+        EXPECT_DOUBLE_EQ(std::any_cast<double>(results.at(second)), 42.0);
+    }
+}
+
+// is_resolved() answers for the key being resolved while a resolution is in
+// flight, and for the whole builder otherwise.
+TEST(KeyedGraphBuilder, is_resolved_answers_for_the_key_being_resolved)
+{
+    keyed_builder                    kb;
+    const keyed_builder::resolver_fn leaf =
+        [](const std::string& key, keyed_builder&, std::string& out_name, node_work& out_work)
+    {
+        out_name = key;
+        out_work = [](const std::vector<std::any>&) -> std::any { return 1; };
+        return graph_status::success();
+    };
+
+    node_id leaf_id;
+    EXPECT_FALSE(kb.is_resolved("LEAF"));
+    ASSERT_TRUE(kb.resolve("LEAF", leaf, leaf_id).ok());
+    EXPECT_TRUE(kb.is_resolved("LEAF"));
+
+    bool    before = true;
+    bool    after  = false;
+    node_id consumer_id;
+    ASSERT_TRUE(
+        kb.resolve(
+              "CONSUMER",
+              [&](const std::string&,
+                  keyed_builder& ctx,
+                  std::string&   out_name,
+                  node_work&     out_work)
+              {
+                  before = ctx.is_resolved("LEAF");
+                  node_id            dependency;
+                  const graph_status status = ctx.resolve("LEAF", leaf, dependency);
+                  after                     = ctx.is_resolved("LEAF");
+                  out_name                  = "CONSUMER";
+                  out_work = [](const std::vector<std::any>&) -> std::any { return 2; };
+                  return status;
+              },
+              consumer_id)
+            .ok());
+    EXPECT_FALSE(before);
+    EXPECT_TRUE(after);
+    EXPECT_TRUE(kb.is_resolved("LEAF"));
+}
+
+// A resolver that throws, at any depth, must leave the builder as it was: a
+// retry resolves the key instead of reporting a cycle that does not exist,
+// and records no edge left over from the abandoned attempt.
+TEST(KeyedGraphBuilder, throwing_resolver_can_be_retried)
+{
+    keyed_builder              kb;
+    bool                       fail = true;
+    keyed_builder::resolver_fn resolver;
+    resolver = [&](const std::string& key,
+                   keyed_builder&     ctx,
+                   std::string&       out_name,
+                   node_work&         out_work) -> graph_status
+    {
+        if (key == "TRADE")
+        {
+            for (const char* dependency : {"FX", "CURVE"})
+            {
+                node_id      id;
+                graph_status status = ctx.resolve(dependency, resolver, id);
+                if (!status.ok())
+                {
+                    return status;
+                }
+            }
+        }
+        if (key == "CURVE" && fail)
+        {
+            throw std::invalid_argument("bad convention");
+        }
+        out_name = key;
+        out_work = [](const std::vector<std::any>& inputs) -> std::any
+        { return static_cast<int>(inputs.size()); };
+        return graph_status::success();
+    };
+
+    node_id trade;
+    EXPECT_THROW((void)kb.resolve("TRADE", resolver, trade), std::invalid_argument);
+    EXPECT_FALSE(kb.is_resolved("CURVE"));
+    EXPECT_FALSE(kb.is_resolved("TRADE"));
+
+    fail                      = false;
+    const graph_status status = kb.resolve("TRADE", resolver, trade);
+    ASSERT_TRUE(status.ok()) << status.message();
+
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(kb.build(g).ok());
+    ASSERT_EQ(g->node_count(), 3U);  // FX, CURVE, TRADE
+    ASSERT_EQ(g->dependency_count(trade), 2U);
+    EXPECT_EQ(g->node_at(g->node_at(trade).dependencies_[0]).name_, "FX");
+    EXPECT_EQ(g->node_at(g->node_at(trade).dependencies_[1]).name_, "CURVE");
 }

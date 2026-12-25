@@ -104,6 +104,16 @@ elseif(MSVC)
   string(APPEND CMAKE_SHARED_LINKER_FLAGS " /DEBUG:FULL")
 endif()
 
+# Graph's own root, in the source and build trees. CMAKE_SOURCE_DIR and
+# CMAKE_BINARY_DIR name the host project's when Graph is embedded with
+# add_subdirectory().
+get_filename_component(
+  _graph_source_root "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY
+)
+get_filename_component(
+  _graph_binary_root "${CMAKE_CURRENT_BINARY_DIR}" DIRECTORY
+)
+
 set(graph_headers "")
 set(graph_sources "")
 set(CMAKE_CXX_STANDARD ${GRAPH_CXX_STANDARD})
@@ -182,15 +192,15 @@ target_include_directories(
   Graph
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
          $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>
-         $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/Testing>
-         $<BUILD_INTERFACE:${CMAKE_BINARY_DIR}/Testing>
+         $<BUILD_INTERFACE:${_graph_source_root}/Testing>
+         $<BUILD_INTERFACE:${_graph_binary_root}/Testing>
          $<INSTALL_INTERFACE:include>
   PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 configure_file(
-  "${CMAKE_SOURCE_DIR}/Testing/GraphTest.h.in"
-  "${CMAKE_BINARY_DIR}/Testing/GraphTest.h" @ONLY
+  "${_graph_source_root}/Testing/GraphTest.h.in"
+  "${_graph_binary_root}/Testing/GraphTest.h" @ONLY
 )
 
 if(GRAPH_ENABLE_CLANGTIDY)
@@ -236,7 +246,7 @@ if(GRAPH_STANDALONE)
   include(CMakePackageConfigHelpers)
 
   configure_package_config_file(
-    "${CMAKE_SOURCE_DIR}/Cmake/GraphConfig.cmake.in"
+    "${_graph_source_root}/Cmake/GraphConfig.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/GraphConfig.cmake"
     INSTALL_DESTINATION lib/cmake/Graph
   )
@@ -254,7 +264,7 @@ endif()
 
 if(GRAPH_ENABLE_TESTING)
   add_subdirectory(
-    ${CMAKE_SOURCE_DIR}/Testing/Cxx ${CMAKE_BINARY_DIR}/Testing/Cxx
+    ${_graph_source_root}/Testing/Cxx ${_graph_binary_root}/Testing/Cxx
   )
 endif()
 if(GRAPH_ENABLE_VALGRIND AND GRAPH_ENABLE_TESTING)

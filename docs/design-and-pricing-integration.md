@@ -1,0 +1,276 @@
+# Graph design and its use for instruments and markets
+
+This document explains how Graph works, how it compares with PyTorch, and how
+the Instruments and Market repositories should use it. The main guide is
+[README.md](README.md).
+
+**Graph should build the market and price trades in chunks. It should not hold
+one node per trade.** Building curves is worth scheduling and caching. Pricing
+one trade from a prepared market usually costs less than running a node.
+
+Sections 1 to 3 describe the current code. Section 4 is a recommendation, tested
+with a prototype that is not part of any repository. Sections 5 and 6 list work
+that is still open.
+
+## 1 Design
+
+| Part | Role |
+| --- | --- |
+| [keyed_graph_builder.h](../include/keyed_graph_builder.h) | Discovers nodes from keys; each key becomes one shared node |
+| [graph_builder.h](../include/graph_builder.h) | Takes nodes and ordered edges; checks them and freezes the graph |
+| [dependency_graph.h](../include/dependency_graph.h) | The immutable graph: edges, topological order, priorities, versions |
+| [graph_executor.h](../include/graph_executor.h) | Runs a graph on its own thread pool; returns results and status |
+| [graph_passes.h](../include/graph_passes.h) | Finds the nodes a result needs and prunes the others |
+
+The properties that matter for pricing are:
+
+- A frozen graph never changes, so it can be run many times.
+- A curve used by many trades is one node, computed once per run.
+- Inputs reach a node's function in the order they were requested.
+- A failed node skips its dependents. Independent branches still run.
+
+## 2 Order of discovery and execution
+
+Discovery goes from the requested result down to its inputs. Execution goes from
+the inputs up to the result. `build()` freezes the graph in between.
+
+The example has two trades that share a discount curve. The numbers are node
+ids. A node gets its id when discovery finishes it, after all its inputs.
+
+```mermaid
+flowchart LR
+    Q1["0 quote ESTR"] --> D["1 discount curve"]
+    Q2["2 quote EURIBOR"] --> F["3 forecast curve"]
+    D --> A["4 PV trade A"]
+    F --> A
+    D --> B["5 PV trade B"]
+```
+
+### 2.1 Discovery
+
+Discovery runs on one thread, depth first. It does no pricing or calibration.
+
+1. Trade A asks for the discount curve, which asks for the ESTR quote. The quote
+   becomes node 0 and the curve becomes node 1.
+2. Trade A asks for the forecast curve, which asks for the EURIBOR quote. They
+   become nodes 2 and 3.
+3. Trade A has all its inputs and becomes node 4.
+4. Trade B asks for the discount curve. Node 1 exists, so only an edge is added.
+   Trade B becomes node 5.
+
+A key requested again while it is still being resolved is a cycle, and
+discovery returns `cycle_detected`.
+
+`resolve_with_discovery()` splits the work into two functions. `discover_fn` is
+called until it returns no new dependency for the key. `build_fn` then supplies
+the node's function, which is stored and not run.
+
+### 2.2 Build
+
+`build()` checks references and cycles. It then gives each node a priority: the
+number of nodes on its longest path to a final result. In the example the quotes
+have priority 3, the curves 2 and the PVs 1.
+
+### 2.3 Execution
+
+1. Each node counts the inputs it is waiting for. Nodes waiting for none enter
+   the ready queue.
+2. A free worker takes the ready node with the highest priority and runs it.
+3. When a node finishes, the count of each dependent drops by one. A dependent
+   that reaches zero enters the queue.
+4. The run ends when every scheduled node has finished, failed or been skipped.
+
+These are not fixed stages. Trade B can start while the forecast curve is still
+being computed. The only guarantee is that a node runs after all its inputs.
+
+| Call | What it computes |
+| --- | --- |
+| `run` | Every node |
+| `run_to` | The requested results and what they depend on |
+| `run_incremental` | Changed nodes and everything downstream; other results come from the cache |
+
+If the EURIBOR quote changes, an incremental run recomputes nodes 2, 3 and 4.
+Discovery is repeated only when the structure changes, for example for a new
+trade, another curve setup or a new valuation date.
+
+## 3 Comparison with PyTorch
+
+The scheduler follows PyTorch's autograd engine. Freezing a graph and pruning it
+resembles `torch.fx`. Graph is a general task graph and computes no gradients.
+
+| Graph | PyTorch equivalent |
+| --- | --- |
+| Input counters and a ready queue | The same mechanism in the autograd engine |
+| `resolve()` records an edge when a dependency is requested | Autograd records edges as operations are called |
+| `run_to` | `backward(inputs=...)` and `autograd.grad` |
+| `prune_to_sinks` on a frozen graph | Dead-code elimination in `torch.fx` |
+
+| Difference | Graph | PyTorch autograd |
+| --- | --- | --- |
+| When the graph is recorded | Before any computation | During the forward pass, while values are computed |
+| What execution does | Computes values, from inputs to result | Computes gradients, from the result back to the inputs |
+| Lifetime | Kept and run many times | Rebuilt in each forward pass |
+| Priority | Longest path to a final result | Mostly the most recently created operation first |
+| Several values reaching a node | Separate, ordered inputs | Gradients for the same input are summed |
+| Reuse between runs | `run_incremental` | None |
+| After an error | Independent branches continue | The backward pass stops |
+| Running a graph inside a node | Hangs on the same executor | Supported |
+
+Because everything is discovered before anything is computed, the overall model
+is closer to Dask or TensorFlow 1. This suits prices and scenarios, where the
+structure stays fixed while quotes change. Sensitivities need a backward pass,
+which section 4.5 describes.
+
+## 4 Instruments and markets on Graph
+
+### 4.1 What already exists
+
+Instruments already has a pricing pipeline:
+
+```text
+swap_pricer -> accumulate -> request_set -> precompute -> price
+```
+
+`request_set` already shares equal payment dates and observations between
+trades, so Graph does not need to repeat that work. Its `requirements()` lists
+the market keys a portfolio needs. `market_environment` holds the curve behind
+each key, but the caller must build every curve. Building them from their
+dependencies is the planned R2 step, `market_builder::discover`. That is the
+step Graph fits.
+
+### 4.2 Mapping
+
+```mermaid
+flowchart LR
+    Q[Quotes and fixings] --> C[Curves]
+    C --> E[market_environment]
+    E --> P[precomputed]
+    P --> T[Trade chunks]
+    T --> S[Total]
+```
+
+| Concept | Role in the graph |
+| --- | --- |
+| Quote, fixing series | Input node |
+| `discount_key`, `forecast_key` | One node per key, returning a `shared_ptr` to a const curve |
+| Curves solved together | One calibration node, and one small node to extract each curve |
+| Calibration instruments | Fixed data held by the calibration node; only their quotes are inputs |
+| `market_environment` | One node that collects the curves |
+| `precomputed` | One node that evaluates the whole `request_set` |
+| Trades | No node of their own; their requirements decide which keys are built |
+| Pricing | One node per chunk of trades |
+
+Results should be shared pointers to immutable objects. The executor copies each
+input, and copying a pointer is cheap.
+
+A requirement whose `required_` flag is false is a fallback. The adapter should
+add an edge for it only when the market has a rule for that forecast.
+
+### 4.3 Why trades are not nodes
+
+A node costs 0.25 to 3.6 µs before it does any work, and more threads made small
+nodes slower. An Instruments benchmark reports 0.05 to 0.44 µs for one PV from
+cache, depending on the swap.
+
+The prototype priced a book of 2,000 swaps after one quote change:
+
+| Approach | Median time |
+| --- | ---: |
+| Graph, 100 trades per node | 116 µs |
+| Plain loop, one thread, full repricing | 198 µs |
+| Graph, one trade per node | 1,960 µs |
+
+With 100 trades per node the total differed from `portfolio::price` by 3e-8 on a
+PV of 29.4 million. With one trade per node it was identical. Changing a EURIBOR
+quote rebuilt 2 of the 4 curves.
+
+These results have limits:
+
+- The curves were simple formulas. There was no solver and there were no
+  fixings. With such cheap curves the gain is small. A larger gain is expected
+  from calibrated curves or many scenarios, but it has not been measured.
+- The book repeated 10 distinct swaps.
+- The graph used 4 threads. Times are medians of 101 runs on one 14-core Apple
+  silicon Mac, in a Release build.
+- The cost per node comes from single runs of 1,000 and 100,000 trivial nodes on
+  1, 4 and 14 threads.
+- All timings predate the fixes in section 5.1.
+
+### 4.4 Ownership
+
+| Repository | Owns |
+| --- | --- |
+| Graph | Discovery, scheduling and caching; no financial types |
+| Market | Curves, fixings and their adjoints; no dependency on Graph |
+| Instruments core | Pricers, requests and `precompute`; no dependency on Graph |
+| Instruments, optional engine target | The adapter that implements `market_builder::discover` on Graph |
+
+Instruments must also provide `std::hash` for its market keys, because
+`keyed_graph_builder` stores keys in hash maps.
+
+### 4.5 Rules for the adapter
+
+- **Missing inputs.** Try every dependency before returning a failure, so that
+  one pass finds all the missing quotes. Remove duplicates: a failed key is not
+  remembered and is reported once per consumer.
+- **Valuation date.** Use one graph per date, because requirements depend on it.
+- **Scenarios.** Put the scenario in the key only for the nodes it affects. The
+  others stay shared.
+- **Calibration.** Keep solver iterations inside one node. Do not run a graph on
+  the same executor from inside a node.
+- **Sensitivities.** Keep the backward pass in Instruments. It visits the nodes
+  in reverse order and sums the sensitivities that reach each curve. Market
+  provides `df_aad`, `rate_aad` and `finalize_aad`. Going from curve parameters
+  back to quotes also needs the Jacobian of each calibration node.
+
+## 5 State of Graph
+
+### 5.1 Defects found and fixed
+
+Each fix has a regression test that failed before it.
+
+| Defect | Behavior now |
+| --- | --- |
+| The first run of a new executor could use one worker | It uses the requested number of threads |
+| Discovery dropped the edge to a dependency that another consumer had resolved | Every consumer gets its edge |
+| A resolver that threw left its key in progress, and a retry reported a cycle | The key can be resolved again |
+| An exception while copying an input or a cached result ended the process | The node fails and its dependents are skipped |
+| `add_subdirectory(Graph)` failed to configure | A host project can embed Graph |
+
+The second fix changed `is_resolved()`. While a key is being resolved, it now
+means "already a dependency of this key". Outside a resolution it still means
+"this key has a node".
+
+### 5.2 Open limits
+
+- Running a graph from inside a node, on the same executor, hangs.
+- A node whose new result equals its old one still recomputes everything
+  downstream.
+- Versions are frozen into the graph, so publishing a new version needs another
+  build. Section 6 describes the proposed replacement.
+- The cycle error does not name the keys.
+- `find_package(Graph)` fails unless Parallel is installed separately. The
+  exported target does not link Parallel, although `graph_executor.h` includes
+  `parallel.h`.
+
+Until the first proposal in section 6 exists, a quote change can avoid a
+rebuild. The input node reads a shared snapshot that is updated between runs.
+The caller erases that node's cache entry and calls `run_incremental`. The
+snapshot must not change during a run.
+
+## 6 Recommended next steps
+
+1. **Add a session to Graph.** It would own the cache and offer
+   `set_input(id, value)` and `evaluate(targets)`. A quote change would then need
+   neither a rebuild nor direct cache edits. These names are proposals.
+2. **Name the keys in the cycle error.** The R2 plan requires it.
+3. **Add the engine target to Instruments**, with hashes for the market keys.
+4. **Build one real slice:** ESTR quotes, a calibrated discount curve, a
+   EURIBOR 6M curve and two swaps. Compare it with direct calls to the same
+   functions.
+5. **Measure again** with calibrated curves and several scenarios before tuning
+   the scheduler.
+
+The operation catalog, planner and binding tables proposed in
+[README.md](README.md) can wait. The session covers the immediate need with much
+less code.

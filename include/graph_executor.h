@@ -69,9 +69,10 @@ struct graph_executor_options
  * graph, so it is paid once per executor, not once per run(). Actual
  * concurrency is controlled by graph_executor_options::number_of_threads.
  *
- * A node's work_ may throw. graph_executor catches it (instead of letting
- * it escape a worker thread, which would otherwise call std::terminate()),
- * records the first such failure, and skips every node that depends,
+ * A node's work_ may throw, and so may copying a dependency's result into
+ * its inputs. graph_executor catches both (instead of letting them escape a
+ * worker thread, which would otherwise call std::terminate()), fails that
+ * node, records the first such failure, and skips every node that depends,
  * directly or transitively, on the failed node -- see run()'s status
  * return.
  *

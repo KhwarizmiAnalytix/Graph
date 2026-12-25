@@ -69,6 +69,9 @@ public:
      * transitively, calling resolve() on `key` again before returning --
      * and reports it as graph_build_status_code::cycle_detected instead of
      * recursing without bound.
+     *
+     * An exception thrown by resolve_fn propagates to the caller. `key` stays
+     * unresolved and can be resolved again.
      */
     graph_status resolve(const Key& key, const resolver_fn& resolve_fn, node_id& out)
     {
@@ -85,17 +88,10 @@ public:
                 "keyed_graph_builder::resolve(): resolution cycle detected");
         }
 
-        in_progress_.insert(key);
-        frame_stack_.emplace_back();
-
-        std::string  name;
-        node_work    work;
-        graph_status status = resolve_fn(key, *this, name, work);
-
-        std::vector<node_id> dependencies = std::move(frame_stack_.back());
-        frame_stack_.pop_back();
-        in_progress_.erase(key);
-
+        std::string          name;
+        node_work            work;
+        std::vector<node_id> dependencies;
+        graph_status         status = trace(key, resolve_fn, name, work, dependencies);
         if (!status.ok())
         {
             return status;
@@ -160,16 +156,32 @@ public:
         return it == resolved_.end() ? 0 : builder_.node_version(it->second);
     }
 
-    /// True once `key` has a memoized node_id -- the read-only query
-    /// discover_fn uses to tell "still needed" apart from "already have it",
-    /// the same role market.contains() plays in the pretorian-style pattern
-    /// this generalizes (see keyed_graph_builder's class doc comment).
-    bool is_resolved(const Key& key) const { return resolved_.find(key) != resolved_.end(); }
+    /**
+     * @brief The read-only query discover_fn uses to tell "still needed"
+     * apart from "already have it".
+     *
+     * Called while a key is being resolved (from a discover_fn or a
+     * resolver_fn), it is true once that key has recorded `key` as its own
+     * dependency. A node some other consumer resolved earlier is not enough:
+     * reporting it as resolved would make this consumer skip its edge, and
+     * its work would miss an input. Requesting it again is cheap, because
+     * resolve() memoizes.
+     *
+     * Called outside any resolution, it is true once `key` has a node.
+     */
+    bool is_resolved(const Key& key) const
+    {
+        const auto it = resolved_.find(key);
+        if (it == resolved_.end())
+        {
+            return false;
+        }
+        return frame_stack_.empty() || frame_stack_.back().recorded_.count(it->second) != 0;
+    }
 
     /**
-     * @brief Computes which dependency keys `key` still needs, given what
-     * this keyed_graph_builder has resolved so far (queryable via
-     * ctx.is_resolved()).
+     * @brief Computes which dependency keys `key` still needs, given the
+     * dependencies it has so far (queryable via ctx.is_resolved()).
      *
      * Invoked once per discovery pass by resolve_with_discovery() -- not
      * just once -- because a later pass can legitimately need more than an
@@ -177,8 +189,10 @@ public:
      * apparent once some of its other dependencies are already known (e.g.
      * a calibration config discovered on pass 0 determines, once resolved,
      * which further inputs pass 1 needs). A pass returning only keys that
-     * are already resolved (including none at all) is the fixed point that
-     * ends discovery and moves on to build_fn.
+     * are already dependencies of `key` (including none at all) is the fixed
+     * point that ends discovery and moves on to build_fn. A key another
+     * consumer resolved is still returned and gets its edge; it is not
+     * built again.
      */
     using discover_fn =
         std::function<std::vector<Key>(const Key& key, const keyed_graph_builder& ctx)>;
@@ -214,8 +228,9 @@ public:
      * @brief Resolves `key` by disentangling discovery from building: runs
      * `provider(key)`'s discover_fn to a fixed point -- resolving
      * (transitively, via this same resolve_with_discovery) whichever of its
-     * returned keys aren't yet resolved, and repeating until a pass reveals
-     * nothing new -- then invokes its build_fn to produce the node itself.
+     * returned keys aren't yet dependencies of `key`, and repeating until a
+     * pass reveals nothing new -- then invokes its build_fn to produce the
+     * node itself.
      *
      * This is exactly the do-while-discover-then-build shape resolve_fn
      * would otherwise have to hand-roll around ctx.resolve() calls (see
@@ -268,18 +283,59 @@ public:
     }
 
 private:
+    /// The dependencies one in-flight resolve() has recorded so far.
+    struct frame
+    {
+        std::vector<node_id>        dependencies_;  // in call order, repeats kept
+        std::unordered_set<node_id> recorded_;      // the same ids, for is_resolved()
+    };
+
+    /// Runs resolve_fn in a frame of its own. The frame and the in-progress
+    /// mark are removed even when resolve_fn throws, so that a retry does not
+    /// report a cycle.
+    graph_status trace(const Key& key,
+        const resolver_fn&        resolve_fn,
+        std::string&              out_name,
+        node_work&                out_work,
+        std::vector<node_id>&     out_dependencies)
+    {
+        struct unwind
+        {
+            keyed_graph_builder& self_;
+            const Key&           key_;
+
+            unwind(keyed_graph_builder& self, const Key& key) : self_(self), key_(key) {}
+            unwind(const unwind&)            = delete;
+            unwind& operator=(const unwind&) = delete;
+            ~unwind()
+            {
+                self_.in_progress_.erase(key_);
+                self_.frame_stack_.pop_back();
+            }
+        };
+
+        frame_stack_.emplace_back();
+        const unwind guard(*this, key);
+        in_progress_.insert(key);
+
+        graph_status status = resolve_fn(key, *this, out_name, out_work);
+        out_dependencies    = std::move(frame_stack_.back().dependencies_);
+        return status;
+    }
+
     void record_in_caller_frame(node_id id)
     {
         if (!frame_stack_.empty())
         {
-            frame_stack_.back().push_back(id);
+            frame_stack_.back().dependencies_.push_back(id);
+            frame_stack_.back().recorded_.insert(id);
         }
     }
 
-    graph_builder                     builder_;
-    std::unordered_map<Key, node_id>  resolved_;
-    std::unordered_set<Key>           in_progress_;
-    std::vector<std::vector<node_id>> frame_stack_;
+    graph_builder                    builder_;
+    std::unordered_map<Key, node_id> resolved_;
+    std::unordered_set<Key>          in_progress_;
+    std::vector<frame>               frame_stack_;
 };
 
 }  // namespace graph

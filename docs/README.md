@@ -14,6 +14,10 @@ examples validate scheduling with toy values. Production curve/surface
 construction, simulation, trade pricing, and portfolio aggregation still need
 domain adapters and a persistent evaluation layer.
 
+For the order of discovery and execution, a comparison with PyTorch, and how
+Instruments and Market should use Graph, see
+[Graph design and its use for instruments and markets](design-and-pricing-integration.md).
+
 **Source map**
 
 | File | Responsibility |
@@ -157,10 +161,12 @@ graph and execution caches use positional IDs. Rebuilding with a different
 resolution order can change those IDs. Construction is single-threaded.
 
 `resolve_with_discovery()` separates a provider into discovery and build
-callbacks. It repeats discovery while it finds unresolved keys. **This API
-currently drops edges to already-resolved dependencies.** Use ordinary
-`resolve()` with complete dependency declarations for shared market objects
-until the discovery defect is corrected. Discovery resolves construction
+callbacks. It repeats discovery while a pass returns keys that are not yet
+dependencies of the key being resolved. A dependency another consumer already
+resolved is not built again, but it still gets an edge to this consumer.
+During a resolution, `is_resolved()` therefore answers for the key being
+resolved; outside one, it answers for the whole builder. An exception thrown
+by a resolver propagates, and the key can be resolved again. Discovery resolves construction
 recipes; it does not execute nodes or make computed values available for
 inspection during the build pass.
 
@@ -192,8 +198,9 @@ Work-callable exceptions record the first observed failure and skip its
 descendants; independent branches may finish. Full/targeted runs use empty
 `std::any` values for failed or skipped outputs. Incremental runs remove
 failed/skipped entries so a later call retries them. The API does not expose
-every node's failure reason. Input/cache-copy exceptions are a separate,
-uncontained failure path described below. Always inspect status: an invalid
+every node's failure reason. An exception from copying an input or a cached
+result fails the node being prepared in the same way; its work and hooks do
+not run. Always inspect status: an invalid
 `run_to()` sink returns failure before clearing a previous output map.
 
 Optional start/end hooks run on worker threads around executed work;
@@ -254,8 +261,8 @@ intended pricing framework; documented gaps are distinguished from defects.
 
 | Priority / kind | Evidence and consequence | Required change |
 | --- | --- | --- |
-| P1 defect: shared discovery | [Discovery filtering](../../Library/Graph/keyed_graph_builder.h#L264) gave two consumers dependency counts 1 and 0 in a probe; the second failed on its missing input. | Record complete ordered ports independently of node construction. Track per-consumer discovery progress without duplicating ports across passes. |
-| P1 defect: worker exception containment | [Input gathering](../../Library/Graph/graph_executor.cpp#L423) and [clean-cache copying](../../Library/Graph/graph_executor.cpp#L402) are outside the work catch block. Throwing-copy probes reached `std::terminate`. | Contain preparation/materialization failures and guarantee terminal scheduler accounting; define allocation-failure behavior. |
+| P2 gap: allocation failure | Recording a failed node allocates an empty result, so running out of memory there still escapes the worker. | Preallocate the failure result; define allocation-failure behavior. |
+| P2 behavior: nested runs | A node whose work calls `run()` on its own executor waits for workers that its own run occupies, and hangs. | Use a separate executor inside a node, or reject the nested call. |
 | P1 integration hazard: cache identity | [Dirty seeding](../../Library/Graph/graph_executor.cpp#L259) checks stamps and presence only. With the same IDs/stamps but a changed dependency, a probe returned incremental 10 versus full 20, with incremental success. | Own results with semantic identity, recipe/context identity and consumed dependency revisions, or explicitly invalidate incompatible caches. |
 | P1 framework gap: persistent targeted evaluation | Two `run_to()` trade requests recomputed an unchanged shared curve twice. Concurrent runs on one executor are unsupported. | A session combining target selection, persistent reuse and shared in-flight computations. |
 | P2 behavior: payload copies | Four consumers produced four copies of a vector-bearing payload; one unchanged cached payload was copied again. | Immutable shared result handles; measure copied bytes and live memory. |
@@ -380,7 +387,7 @@ identity while retaining every consumer port. If two ports intentionally use
 the same producer, both ports remain; if discovery repeats the same port over
 several passes, it is recorded once. Conflicting declarations for a port or
 semantic key fail planning instead of silently adopting the first result.
-This directly addresses the current shared-discovery defect.
+This generalizes the per-consumer edges that discovery records today.
 
 Execution functions receive their immutable specifications and declared input
 values/handles. They neither traverse the graph nor discover/add dependencies,
@@ -398,8 +405,8 @@ one-result-per-node model; multiple output ports are not necessary for this
 separation. Dispatch must contain failures from input adaptation, function
 invocation and result publication, and report completion exactly once even
 on failure. Domain failure outcomes must not be treated as successful empty
-payloads. These guarantees require future implementation; the current
-payload-copy exception defect remains open.
+payloads. The current executor contains input-copy and work exceptions; the
+rest of these guarantees require future implementation.
 
 If discovery genuinely needs metadata unavailable in its planning view, use
 an explicit staged planning protocol: report the missing planning requirements,

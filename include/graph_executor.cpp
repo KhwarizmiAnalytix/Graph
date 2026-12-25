@@ -205,7 +205,8 @@ struct graph_executor::run_state
 graph_executor::graph_executor(graph_executor_options options)
     : options_(std::move(options)), queue_(std::make_unique<threaded_callback_queue>())
 {
-    queue_->set_number_of_threads(resolve_thread_count(options_.number_of_threads));
+    options_.number_of_threads = resolve_thread_count(options_.number_of_threads);
+    queue_->set_number_of_threads(options_.number_of_threads);
 }
 
 graph_execution_status graph_executor::run(
@@ -332,6 +333,28 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
         }
     };
 
+    // Runs one step of a node. An exception fails that node instead of
+    // escaping the worker thread. Returns whether the step completed.
+    auto run_contained = [&state, &record_failure](node_id id, const auto& step)
+    {
+        try
+        {
+            step();
+            return true;
+        }
+        catch (const std::exception& e)
+        {
+            record_failure(id, e.what());
+        }
+        catch (...)
+        {
+            record_failure(id, "unknown exception in node \"" + state->g.node_at(id).name_ + "\"");
+        }
+        state->failed[id]  = 1;
+        state->results[id] = std::make_shared<std::any>();
+        return false;
+    };
+
     // Mark a node finished and wake the caller once the whole graph is done.
     auto finish_node = [&state]()
     {
@@ -342,9 +365,13 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
 
     // Execute one node, then decrement successors and enqueue any that
     // become ready. This is the scheduler's inner loop.
-    auto execute_node =
-        [&state, &record_failure, &on_node_start, &on_node_end, &finish_node, &is_cancelled](
-            node_id id)
+    auto execute_node = [&state,
+                            &record_failure,
+                            &run_contained,
+                            &on_node_start,
+                            &on_node_end,
+                            &finish_node,
+                            &is_cancelled](node_id id)
     {
         const dependency_graph& g = state->g;
 
@@ -376,7 +403,9 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
             const auto it = state->cache->find(id);
             if (it != state->cache->end())
             {
-                state->results[id] = std::make_shared<std::any>(it->second);
+                // Copying the cached payload may throw.
+                run_contained(
+                    id, [&] { state->results[id] = std::make_shared<std::any>(it->second); });
             }
             else
             {
@@ -391,33 +420,30 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
         else
         {
             // Gather inputs (shared, not moved: a fan-out dependency's
-            // result is read once per consumer).
-            const auto            deps = g.dependency_range(id);
+            // result is read once per consumer). Copying a payload may throw;
+            // the node then fails without running its work or its hooks.
             std::vector<std::any> inputs;
-            inputs.reserve(deps.end - deps.begin);
-            for (auto it = deps.begin; it != deps.end; ++it)
+            const bool            gathered = run_contained(id,
+                [&]
+                {
+                    const auto deps = g.dependency_range(id);
+                    inputs.reserve(deps.end - deps.begin);
+                    for (auto it = deps.begin; it != deps.end; ++it)
+                    {
+                        inputs.push_back(*state->results[*it]);
+                    }
+                });
+            if (gathered)
             {
-                inputs.push_back(*state->results[*it]);
+                run_hook_safely(on_node_start, id, g.node_at(id).name_);
+                run_contained(id,
+                    [&]
+                    {
+                        state->results[id] =
+                            std::make_shared<std::any>(g.node_at(id).work_(inputs));
+                    });
+                run_hook_safely(on_node_end, id, g.node_at(id).name_);
             }
-
-            run_hook_safely(on_node_start, id, g.node_at(id).name_);
-            try
-            {
-                state->results[id] = std::make_shared<std::any>(g.node_at(id).work_(inputs));
-            }
-            catch (const std::exception& e)
-            {
-                state->failed[id] = 1;
-                record_failure(id, e.what());
-                state->results[id] = std::make_shared<std::any>();
-            }
-            catch (...)
-            {
-                state->failed[id] = 1;
-                record_failure(id, "unknown exception in node \"" + g.node_at(id).name_ + "\"");
-                state->results[id] = std::make_shared<std::any>();
-            }
-            run_hook_safely(on_node_end, id, g.node_at(id).name_);
         }
 
         // Liveness: this node has now consumed its dependencies' results, so
@@ -489,7 +515,10 @@ graph_execution_status graph_executor::execute(const dependency_graph& g,
     // whole graph is done. Pushed as one task per pop onto the persistent
     // pool; the pool's workers pull them off. Keep each task's future so we
     // can wait for the workers to exit before `state` is destroyed.
-    const int workers = queue_->get_number_of_threads();
+    // The count comes from options_, not queue_->get_number_of_threads(): the
+    // queue grows its pool asynchronously, so a run that follows construction
+    // closely could read a smaller number and run with too few workers.
+    const int workers = options_.number_of_threads;
     std::vector<threaded_callback_queue::shared_future_pointer<void>> worker_futures;
     worker_futures.reserve(static_cast<std::size_t>(workers));
     for (int w = 0; w < workers; ++w)

@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "GraphTest.h"
 #include "dependency_graph.h"
@@ -311,4 +313,153 @@ TEST(GraphExecutor, run_async_completes_with_results)
     ASSERT_TRUE(status.ok());
     ASSERT_EQ(results.size(), 1U);
     EXPECT_EQ(std::any_cast<int>(results.at(a)), 42);
+}
+
+// The first run of a fresh executor must already use every requested worker.
+// The nodes wait for each other, so they can only all meet when as many of
+// them run at once as there are threads. Repeated, because the pool grows
+// asynchronously and a short worker count was a race.
+TEST(GraphExecutor, first_run_uses_every_requested_thread)
+{
+    constexpr int kThreads   = 4;
+    constexpr int kExecutors = 20;
+
+    for (int attempt = 0; attempt < kExecutors; ++attempt)
+    {
+        std::mutex              mu;
+        std::condition_variable cv;
+        int                     entered = 0;
+        std::atomic<int>        met{0};
+
+        graph_builder builder;
+        for (int i = 0; i < kThreads; ++i)
+        {
+            builder.add_node("rendezvous",
+                [&](const std::vector<std::any>&) -> std::any
+                {
+                    std::unique_lock<std::mutex> lock(mu);
+                    ++entered;
+                    cv.notify_all();
+                    if (cv.wait_for(
+                            lock, std::chrono::seconds(5), [&] { return entered == kThreads; }))
+                    {
+                        ++met;
+                    }
+                    return {};
+                });
+        }
+
+        std::shared_ptr<dependency_graph> g;
+        ASSERT_TRUE(builder.build(g).ok());
+
+        graph_executor executor(graph_executor_options{/*number_of_threads=*/kThreads});
+        std::unordered_map<node_id, std::any> results;
+        ASSERT_TRUE(executor.run(*g, results).ok());
+        ASSERT_EQ(met.load(), kThreads) << "executor " << attempt;
+    }
+}
+
+namespace
+{
+
+/// A result whose copy throws while *armed_ is set. Moves never throw.
+struct fragile_payload
+{
+    explicit fragile_payload(const std::atomic<bool>* armed) : armed_(armed) {}
+    fragile_payload(const fragile_payload& other) : armed_(other.armed_)
+    {
+        if (armed_->load())
+        {
+            throw std::runtime_error("payload copy failed");
+        }
+    }
+    fragile_payload(fragile_payload&&) noexcept        = default;
+    fragile_payload& operator=(const fragile_payload&) = delete;
+    fragile_payload& operator=(fragile_payload&&)      = delete;
+    ~fragile_payload()                                 = default;
+
+    const std::atomic<bool>* armed_;
+};
+
+}  // namespace
+
+// Handing a dependency's result to its consumer copies it. A copy that throws
+// fails the consumer, whose work never runs, instead of terminating the
+// process from a worker thread. Its own dependents are skipped, and
+// independent nodes still run.
+TEST(GraphExecutor, throwing_input_copy_fails_the_consumer)
+{
+    const std::atomic<bool> armed{true};
+    std::atomic<int>        consumer_runs{0};
+
+    graph_builder builder;
+    const node_id source  = builder.add_node("source",
+        [&armed](const std::vector<std::any>&) -> std::any
+        { return std::any(std::in_place_type<fragile_payload>, &armed); });
+    const auto    consume = [&consumer_runs](const std::vector<std::any>&) -> std::any
+    {
+        ++consumer_runs;
+        return 1;
+    };
+    const node_id consumer   = builder.add_node("consumer", consume);
+    const node_id downstream = builder.add_node("downstream", consume);
+    const node_id independent =
+        builder.add_node("independent", [](const std::vector<std::any>&) -> std::any { return 7; });
+    builder.depends_on(consumer, source);
+    builder.depends_on(downstream, consumer);
+
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(builder.build(g).ok());
+
+    graph_executor                        executor(graph_executor_options{/*number_of_threads=*/2});
+    std::unordered_map<node_id, std::any> results;
+    const graph_execution_status          status = executor.run(*g, results);
+
+    ASSERT_FALSE(status.ok());
+    EXPECT_EQ(status.code(), graph_execution_status_code::node_failed);
+    EXPECT_EQ(status.failed_node(), consumer);
+    EXPECT_NE(status.message().find("payload copy failed"), std::string::npos);
+    EXPECT_EQ(consumer_runs.load(), 0);
+    ASSERT_EQ(results.size(), 4U);
+    EXPECT_TRUE(results.at(source).has_value());
+    EXPECT_FALSE(results.at(consumer).has_value());
+    EXPECT_FALSE(results.at(downstream).has_value());
+    EXPECT_EQ(std::any_cast<int>(results.at(independent)), 7);
+}
+
+// An incremental run copies a clean node's cached result. A copy that throws
+// fails that node and drops its cache entry, so the next run recomputes it.
+TEST(GraphExecutor, throwing_cache_copy_fails_the_node_and_recovers)
+{
+    std::atomic<bool> armed{false};
+    std::atomic<int>  source_runs{0};
+
+    graph_builder builder;
+    const node_id source = builder.add_node("source",
+        [&](const std::vector<std::any>&) -> std::any
+        {
+            ++source_runs;
+            return std::any(std::in_place_type<fragile_payload>, &armed);
+        });
+
+    std::shared_ptr<dependency_graph> g;
+    ASSERT_TRUE(builder.build(g).ok());
+
+    graph_executor                        executor(graph_executor_options{/*number_of_threads=*/2});
+    std::unordered_map<node_id, std::any> cache;
+    ASSERT_TRUE(executor.run_incremental(*g, {}, cache).ok());
+    ASSERT_EQ(source_runs.load(), 1);
+
+    armed                               = true;
+    const graph_execution_status status = executor.run_incremental(*g, {}, cache);
+    ASSERT_FALSE(status.ok());
+    EXPECT_EQ(status.failed_node(), source);
+    EXPECT_NE(status.message().find("payload copy failed"), std::string::npos);
+    EXPECT_EQ(source_runs.load(), 1);
+    EXPECT_EQ(cache.count(source), 0U);
+
+    armed = false;
+    ASSERT_TRUE(executor.run_incremental(*g, {}, cache).ok());
+    EXPECT_EQ(source_runs.load(), 2);
+    EXPECT_TRUE(cache.at(source).has_value());
 }
