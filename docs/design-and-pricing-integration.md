@@ -143,7 +143,7 @@ resembles `torch.fx`. Graph is a general task graph and computes no gradients.
 Because everything is discovered before anything is computed, the overall model
 is closer to Dask or TensorFlow 1. This suits prices and scenarios, where the
 structure stays fixed while quotes change. Sensitivities need a backward pass,
-which section 4.5 describes.
+which section 4.6 describes.
 
 ## 4 Instruments and markets on Graph
 
@@ -160,7 +160,8 @@ trades, so Graph does not need to repeat that work. Its `requirements()` lists
 the market keys a portfolio needs. `market_environment` holds the curve behind
 each key, but the caller must build every curve. Building them from their
 dependencies is the planned R2 step, `market_builder::discover`. That is the
-step Graph fits.
+step Graph fits, and what the optional engine target in Instruments
+(`engine/`) does.
 
 ### 4.2 Mapping
 
@@ -169,8 +170,8 @@ flowchart LR
     Q[Quotes and fixings] --> C[Curves]
     C --> E[market_environment]
     E --> P[precomputed]
-    P --> T[Trade chunks]
-    T --> S[Total]
+    P --> T[Groups of trades]
+    T --> S[Prices]
 ```
 
 | Concept | Role in the graph |
@@ -182,13 +183,13 @@ flowchart LR
 | `market_environment` | One node that collects the curves |
 | `precomputed` | One node that evaluates the whole `request_set` |
 | Trades | No node of their own; their requirements decide which keys are built |
-| Pricing | One node per chunk of trades |
+| Pricing | One node per group of trades, and one that joins the results |
 
 Results should be shared pointers to immutable objects. The executor copies each
 input, and copying a pointer is cheap.
 
-A requirement whose `required_` flag is false is a fallback. The adapter should
-add an edge for it only when the market has a rule for that forecast.
+A requirement whose `required_` flag is false is a fallback. The adapter adds an
+edge for it only when the market has a rule for that forecast.
 
 ### 4.3 Why trades are not nodes
 
@@ -196,7 +197,7 @@ A node costs 0.25 to 3.6 µs before it does any work, and more threads made smal
 nodes slower. An Instruments benchmark reports 0.05 to 0.44 µs for one PV from
 cache, depending on the swap.
 
-The prototype priced a book of 2,000 swaps after one quote change:
+An early prototype priced a book of 2,000 swaps after one quote change:
 
 | Approach | Median time |
 | --- | ---: |
@@ -208,36 +209,57 @@ With 100 trades per node the total differed from `portfolio::price` by 3e-8 on a
 PV of 29.4 million. With one trade per node it was identical. Changing a EURIBOR
 quote rebuilt 2 of the 4 curves.
 
-These results have limits:
+The prototype used simple formula curves and 10 distinct swaps, and it predates
+the fixes in section 5.1. It only shows how to size the nodes. The engine prices
+256 trades per node by default.
 
-- The curves were simple formulas. There was no solver and there were no
-  fixings. With such cheap curves the gain is small. A larger gain is expected
-  from calibrated curves or many scenarios, but it has not been measured.
-- The book repeated 10 distinct swaps.
-- The graph used 4 threads. Times are medians of 101 runs on one 14-core Apple
-  silicon Mac, in a Release build.
-- The cost per node comes from single runs of 1,000 and 100,000 trivial nodes on
-  1, 4 and 14 threads.
-- All timings predate the fixes in section 5.1.
+### 4.4 Measured with calibrated curves
 
-### 4.4 Ownership
+The engine was measured on 2,000 different EUR swaps of 1 to 29 years. Each of
+the two curves was calibrated to 15 swap quotes, from 1 to 30 years. "Direct"
+calls the same calibration and `portfolio::price` on one thread, without a graph.
+
+| Work | Direct | Session, 1 thread | Session, 4 threads |
+| --- | ---: | ---: | ---: |
+| One EURIBOR quote changes | 5.5 to 5.9 ms | 1.9 to 2.1 ms | 1.5 to 1.6 ms |
+| One ESTR quote changes | 5.5 to 5.9 ms | 5.4 to 5.9 ms | 5.0 to 5.2 ms |
+| 30 scenarios, one quote each | 157 to 178 ms | 108 to 120 ms | 96 to 100 ms |
+
+Prices were identical to the direct ones in every scenario.
+
+- **The gain comes from reuse, not from threads.** A EURIBOR quote keeps the ESTR
+  curve. An ESTR quote changes everything, so there is nothing to reuse.
+- **The work is mostly a chain.** Calibrating ESTR takes 3.5 ms, calibrating
+  EURIBOR 0.3 ms, `precompute` 1.0 ms, and pricing all trades 0.6 to 0.8 ms. Only
+  the last is split between threads.
+- **ESTR calibration is slow because of the pricer, not the solver.** The solver
+  needs 5 or 6 evaluations per quote. One par rate takes 84 µs for a 30-year
+  ESTR swap and 2.9 µs for a 1-year one.
+- **Finding the structure is cheap:** 0.03 ms for this book.
+
+The ranges cover the medians of four runs on one 14-core Apple silicon Mac, in a
+Release build.
+
+### 4.5 Ownership
 
 | Repository | Owns |
 | --- | --- |
 | Graph | Discovery, scheduling and caching; no financial types |
 | Market | Curves, fixings and their adjoints; no dependency on Graph |
 | Instruments core | Pricers, requests and `precompute`; no dependency on Graph |
-| Instruments, optional engine target | The adapter that implements `market_builder::discover` on Graph |
+| Instruments, optional engine target | Curve calibration, and the adapter that finds and builds the market on Graph |
 
-Instruments must also provide `std::hash` for its market keys, because
-`keyed_graph_builder` stores keys in hash maps.
+`keyed_graph_builder` stores keys in hash maps. The engine wraps the market keys
+in a type of its own with a `std::hash`, so Instruments core needs no change.
 
-### 4.5 Rules for the adapter
+### 4.6 Rules for the adapter
 
 - **Missing inputs.** Try every dependency before returning a failure, so that
   one pass finds all the missing quotes. Each missing key is resolved once per
   request. Before failed keys were remembered, this rule took exponential time:
   25 levels with one missing quote needed 392,835 calls, and now need 27.
+- **Fixings.** A spot-starting EURIBOR swap fixes on the valuation date. Its curve
+  therefore depends on the fixing series, even before the fixing is published.
 - **Valuation date.** Use one graph per date, because requirements depend on it.
 - **Scenarios.** Copy the session when a scenario changes input values. Put the
   scenario in the key only if it changes the structure, and then only for the
@@ -264,6 +286,7 @@ Each fix has a regression test that failed before it.
 | A resolver that threw left its key in progress, and a retry reported a cycle | The key can be resolved again |
 | An exception while copying an input or a cached result ended the process | The node fails and its dependents are skipped |
 | `add_subdirectory(Graph)` failed to configure | A host project can embed Graph |
+| A key whose hash threw while a resolution ended stopped the process | The exception reaches the caller of `resolve()` |
 
 The second fix changed `is_resolved()`. While a key is being resolved, it now
 means "already a dependency of this key". Outside a resolution it still means
@@ -285,12 +308,20 @@ means "already a dependency of this key". Outside a resolution it still means
 
 ## 6 Next steps
 
-1. **Add the engine target to Instruments**, with hashes for the market keys.
-2. **Build one real slice:** ESTR quotes, a calibrated discount curve, a
-   EURIBOR 6M curve and two swaps. Compare it with direct calls to the same
-   functions.
-3. **Measure again** with calibrated curves and several scenarios before tuning
-   the scheduler.
+The first slice exists in Instruments: ESTR quotes, a calibrated discount curve, a
+EURIBOR 6M curve and swaps, compared with direct calls. The measurements above
+suggest this order:
+
+1. **Speed up long overnight swaps in the pricer.** This helps every price and
+   makes up most of the calibration time.
+2. **Split `precompute` by market key**, so that a EURIBOR quote does not read
+   the discount curve again.
+3. **Run scenarios in parallel.** They are independent, unlike the steps of one
+   valuation.
+4. **Return the Jacobian from calibration**, for sensitivities to quotes.
+
+The engine only builds against a Graph checkout. An installed Graph needs the
+packaging gap in section 5.2 closed first.
 
 The operation catalog, planner and binding tables proposed in
 [README.md](README.md) are postponed. The session covers the immediate need with
