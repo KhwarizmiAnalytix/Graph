@@ -46,15 +46,20 @@ The text below this section describes the library before this work.
 
 | Item | State |
 | --- | --- |
-| 1.2 Make XGraph usable from outside | CI jobs added but not yet run. A C++-only host can embed XGraph. Unused finders and tools removed, helpers renamed to `xgraph_` |
-| 1.3 Keep pricing and XSigma out of the repository | The guide is rewritten and the pricing design moved to `docs/pricing-on-xgraph.md` in Instruments. This review still discusses both |
+| 1.2 Make XGraph usable from outside | Done. The installed and embedded tests passed in CI on Linux, macOS and Windows at `b9968fd`. A C++-only host can embed XGraph. Unused finders and tools removed, helpers renamed to `xgraph_` |
+| 1.3 Keep pricing and XSigma out of the repository | The guide is rewritten and the pricing design moved to `docs/pricing-on-xgraph.md` in Instruments, where it is not yet committed. This review still discusses both |
 | 2.1 One ready queue per executor | Done |
 | 2.2 Pass inputs by reference | Done |
 | 2.3 Evaluate only through the session | Done. The four `run` calls, `cancel()`, the version stamps and `prune_to_sinks` are removed |
 | 2.4 Let discovery return data | Done as `xgraph_discovery.h`. `xgraph_keyed_builder` is removed |
 | 2.5 Report every node's outcome | Done. `on_node_event` replaces the old callbacks |
 | 3 Smaller findings | Done, except the one below |
+| 1.5 Name | Done in the code. The GitHub repository is still called `Graph` |
 | 1.5 Licence | Open, for the owner |
+
+In CI at `b9968fd`, no job that ran had a failing step. The workflows are still
+marked as failed, because GitHub found no runner for four macOS jobs, which were
+cancelled before they started. The lint job was skipped.
 
 The links in `CLAUDE.md` to missing rules and skills are removed. One finding of
 section 3 remains: the lint policy checks belong to the lint tool's own
