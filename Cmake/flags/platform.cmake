@@ -343,7 +343,7 @@ if(UNIX AND NOT APPLE)
 
   # Append flag to CMAKE_CXX_FLAGS and CMAKE_C_FLAGS if both compilers accept
   # it.
-  macro(_xsigma_add_compile_flag _flag)
+  macro(_xgraph_add_compile_flag _flag)
     string(MAKE_C_IDENTIFIER "${_flag}" _id)
     check_cxx_compiler_flag("${_flag}" _CXX_HAS${_id})
     check_c_compiler_flag("${_flag}" _C_HAS${_id})
@@ -358,7 +358,7 @@ if(UNIX AND NOT APPLE)
   # Append flag to all linker flag variables if the linker accepts it. Uses
   # CMAKE_REQUIRED_LINK_OPTIONS (CMake >= 3.14) since check_linker_flag needs
   # 3.18.
-  macro(_xsigma_add_linker_flag _flag)
+  macro(_xgraph_add_linker_flag _flag)
     string(MAKE_C_IDENTIFIER "${_flag}" _id)
     set(CMAKE_REQUIRED_LINK_OPTIONS "${_flag}")
     check_cxx_source_compiles("int main(){}" _LINKER_HAS${_id})
@@ -371,13 +371,13 @@ if(UNIX AND NOT APPLE)
   endmacro()
 
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
-    _xsigma_add_compile_flag("-fPIC")
-    _xsigma_add_compile_flag("-pipe")
+    _xgraph_add_compile_flag("-fPIC")
+    _xgraph_add_compile_flag("-pipe")
   endif()
 
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    _xsigma_add_compile_flag("-fcolor-diagnostics")
+    _xgraph_add_compile_flag("-fcolor-diagnostics")
   elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    _xsigma_add_compile_flag("-fdiagnostics-color=always")
+    _xgraph_add_compile_flag("-fdiagnostics-color=always")
   endif()
 endif()

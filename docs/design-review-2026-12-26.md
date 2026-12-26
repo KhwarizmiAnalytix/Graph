@@ -17,7 +17,8 @@ The owner has since made three decisions, and the code follows them:
   ([1.2](#12-make-xgraph-usable-from-outside)).
 - **Layout.** Public headers are in `include/` and sources in `src/`.
 
-The other changes below are proposals, and none has been decided.
+The other changes below were proposals. What has been done since is listed under
+Progress.
 
 **The code and the package are now close to the goal, but the API is not.** The
 library contains no financial type, accepts any key type and asks nobody to
@@ -38,6 +39,46 @@ Each finding says how it was established. **Run** means that a test program
 showed it. **Read** means that it comes from reading the code. Section 6 lists
 the checks and their limits. Apart from the two build tests of 1.2, the test
 programs and the prototype are not part of any repository.
+
+## Progress on 2026-12-26
+
+The text below this section describes the library before this work.
+
+| Item | State |
+| --- | --- |
+| 1.2 Make XGraph usable from outside | CI jobs added but not yet run. A C++-only host can embed XGraph. Unused finders and tools removed, helpers renamed to `xgraph_` |
+| 1.3 Keep pricing and XSigma out of the repository | The guide is rewritten and the pricing design moved to `docs/pricing-on-xgraph.md` in Instruments. This review still discusses both |
+| 2.1 One ready queue per executor | Done |
+| 2.2 Pass inputs by reference | Done |
+| 2.3 Evaluate only through the session | Done. The four `run` calls, `cancel()`, the version stamps and `prune_to_sinks` are removed |
+| 2.4 Let discovery return data | Done as `xgraph_discovery.h`. `xgraph_keyed_builder` is removed |
+| 2.5 Report every node's outcome | Done. `on_node_event` replaces the old callbacks |
+| 3 Smaller findings | Done, except the one below |
+| 1.5 Licence | Open, for the owner |
+
+The links in `CLAUDE.md` to missing rules and skills are removed. One finding of
+section 3 remains: the lint policy checks belong to the lint tool's own
+repository.
+
+Before the API removals, the public XSigma repository was checked at `89848c5`.
+It has its own graph library and does not use this one. Private repositories
+were not checked. The engine in Instruments has moved to the new interfaces.
+
+After the removals, the 58 remaining C++ tests pass in shared, static,
+ThreadSanitizer and UndefinedBehaviorSanitizer with AddressSanitizer builds, and
+the 23 Python tests pass. The engine's 17 tests pass against a source tree and an
+installed copy, also under both sanitizer builds.
+
+The scheduler was compared with `d50bfb2` in a Release build on one 14-core
+Apple silicon Mac, in µs per node that does nothing (two runs):
+
+| Case | Before | After |
+| --- | ---: | ---: |
+| Chain of 1,000 nodes, 14 threads | 7.4 to 8.6 | 0.076 |
+| One-node run, 14 threads | 45 to 49 | 0.30 to 0.31 |
+| 1,000 independent nodes, 4 threads | 0.35 to 0.37 | 0.22 |
+
+The 30-scenario timing of 2.1 was not repeated.
 
 ## 1 The goal
 
@@ -81,7 +122,7 @@ it was:
   ([GraphConfig.cmake.in:13](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/Cmake/GraphConfig.cmake.in#L13)).
   The task queue is now compiled into XGraph under a name of its own, so a
   program can also link Parallel itself.
-- Even with that package, `#include "graph_builder.h"` failed. The headers went
+- Even with that package, `#include "xgraph_builder.h"` failed. The headers went
   to `include/Graph`, but the exported target pointed to `include`
   ([CMakeLists.txt:197](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/CMakeLists.txt#L197)).
   Both now use `include/XGraph`.
@@ -114,11 +155,11 @@ to Parallel. Both pass on macOS with XGraph as a shared and as a static library.
 **Cost.** Consumers change the names once. In the pricing engine of Instruments,
 the only consumer found, this takes about 50 lines. Headers are included without
 a folder name, so a header of another library with the same name, such as
-`graph_types.h`, is used instead if its path comes first.
+`xgraph_types.h`, is used instead if its path comes first.
 
 ### 1.3 Keep pricing and XSigma out of the repository
 
-- Move [the pricing design guide](design-and-pricing-integration.md) to the
+- Move the pricing design guide (now in Instruments) to the
   pricing engine's repository, together with the part of the [main
   guide](README.md) from "Portfolio pricing direction" to the validation record.
   That part describes a postponed redesign, and can be dropped if 2.4 is
@@ -177,27 +218,27 @@ consumer.
 
 ## 2 Recommended changes
 
-The API is built around the wrong class. A consumer needs `graph_session`, which
+The API is built around the wrong class. A consumer needs `xgraph_session`, which
 holds inputs and results. Yet 60% of the library's lines serve the run modes of
-`graph_executor` and recursive key resolution.
+`xgraph_executor` and recursive key resolution.
 
 ### 2.1 One ready queue per executor
 
 **Today (Run).** Each run starts one long task per thread
-([graph_executor.cpp:593](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L593)),
+([xgraph_executor.cpp:593](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L593)),
 and the calling thread sleeps until the run ends
-([graph_executor.cpp:622](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L622)).
+([xgraph_executor.cpp:622](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L622)).
 The tasks keep their threads even when the run has nothing ready. As a result:
 
 - Concurrent runs on one executor mostly take turns, although their nodes are
   independent. The header forbids such runs
-  ([graph_executor.h:79](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.h#L79)).
+  ([xgraph_executor.h:79](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.h#L79)).
   In the tests they gave correct results and no ThreadSanitizer report, but they
   saved little time.
 - A run started inside a node waits for threads that the outer run holds, and
   hangs.
 - Each finished node wakes every thread
-  ([graph_executor.cpp:424](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L424)),
+  ([xgraph_executor.cpp:424](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L424)),
   so small nodes get slower as threads are added.
 
 **Proposal.** Share the threads between runs, and let the calling thread work.
@@ -276,16 +317,16 @@ per node on 14 threads.
 **Until then.** Give each calling thread a single-thread executor and a base
 session of its own, as in the last row of the first table. One base cannot serve
 them all, because a copied session keeps its executor
-([graph_session.h:84](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_session.h#L84)).
+([xgraph_session.h:84](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_session.h#L84)).
 
 ### 2.2 Pass inputs by reference
 
 **Today (Run).** Work receives a `std::vector<std::any>`
-([graph_types.h:22](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_types.h#L22)).
+([xgraph_types.h:22](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_types.h#L22)).
 This has four effects:
 
 - The executor copies each input for each consumer
-  ([graph_executor.cpp:500](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L500)).
+  ([xgraph_executor.cpp:500](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L500)).
   Sixteen consumers of one result make sixteen copies. Returning shared pointers
   avoids this, but every author has to remember it.
 - An ordinary function needs a wrapper that unpacks its inputs.
@@ -327,7 +368,7 @@ xgraph::node_work work = xgraph::call(factorise);  // input 0 is the matrix
 ```
 
 **Result (Run).** The backward pass of a sum, written as in
-[TestGraphAad.cpp](../Testing/Cxx/TestGraphAad.cpp), copies every contribution
+[TestXGraphAad.cpp](../Testing/Cxx/TestXGraphAad.cpp), copies every contribution
 for every term today. Its time therefore grows with the square of the number of
 terms.
 
@@ -358,7 +399,7 @@ inputs.
 | `run_to` | No | No | Yes | No |
 | `run_incremental` | Through its cache | By version stamp | No | No |
 | `run_async` | No | No | No | Yes |
-| `graph_session::evaluate` | Yes | Yes | No | No |
+| `xgraph_session::evaluate` | Yes | Yes | No | No |
 
 `run_incremental` can also return a wrong result and report success. After a
 dependency changed while node ids and stamps stayed the same, it returned 10
@@ -384,12 +425,12 @@ before the other calls go. The best time is before a second consumer arrives.
 
 - The stack bounds the depth. A chain of 365 daily steps exceeds the default
   limit of 100
-  ([keyed_graph_builder.h:77](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/keyed_graph_builder.h#L77))
+  ([xgraph_keyed_builder.h:77](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_keyed_builder.h#L77))
   when it is requested from the top. The same chain succeeds when it is
   requested from the bottom.
 - Recursion is the reason for the code that tracks keys in progress, remembers
   failures and unwinds
-  ([keyed_graph_builder.h:358](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/keyed_graph_builder.h#L358)).
+  ([xgraph_keyed_builder.h:358](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_keyed_builder.h#L358)).
 - A resolver that falls back to another key keeps the inputs of its first
   attempt. After trying A1 and A2 and then using C, input 0 was A1.
 - With `resolve_with_discovery()`, listing a key twice gives two inputs if one
@@ -424,7 +465,7 @@ The consumer defines its keys and what they mean. XGraph only compares and
 hashes them.
 
 **Result (Run).** The prototype has 161 lines of code, against 289 in
-`keyed_graph_builder.h`, not counting comments. It discovered a chain of a
+`xgraph_keyed_builder.h`, not counting comments. It discovered a chain of a
 million keys in 0.11 s. Moving the engine to it made the engine's source file 75
 lines shorter. The engine's 16 tests passed, including those for missing rules
 and cycles.
@@ -442,16 +483,16 @@ forecasts.
   times.
 - If a run is cancelled after a node failed, the status says only that the run
   was cancelled
-  ([graph_executor.cpp:187](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L187)).
+  ([xgraph_executor.cpp:187](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L187)).
 - The message is the text of the exception
-  ([graph_executor.cpp:408](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L408)).
+  ([xgraph_executor.cpp:408](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L408)).
   The engine passes on only this text, so its error does not name the node.
 - A target outside the graph is reported as a failed node
-  ([graph_executor.cpp:285](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L285)).
+  ([xgraph_executor.cpp:285](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L285)).
   After a success, `failed_node()` returns 0, which is a valid id.
 - `on_node_end` is also called for a node that failed, and does not say so. The
   callbacks receive the node's id and name only
-  ([graph_executor.h:46](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.h#L46)),
+  ([xgraph_executor.h:46](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.h#L46)),
   so when sessions share an executor, a log cannot tell which one a node ran
   for.
 - Ignoring a status compiles without a warning.
@@ -493,12 +534,12 @@ const auto found    = xgraph::discover<part>({part::solution}, rule);
 const auto rhs      = *found.find(part::rhs);
 const auto solution = *found.find(part::solution);
 
-xgraph::graph_executor executor(options);  // one for the whole process
-xgraph::graph_session  first(found.graph_, executor);
+xgraph::xgraph_executor executor(options);  // one for the whole process
+xgraph::xgraph_session  first(found.graph_, executor);
 first.set_input(rhs, b1);
 first.evaluate({solution});
 
-xgraph::graph_session second = first;      // shares the matrix and its factors
+xgraph::xgraph_session second = first;      // shares the matrix and its factors
 second.set_input(rhs, b2);                 // may be evaluated on another thread
 const auto report = second.evaluate({solution}, {.stop = token});
 ```
@@ -508,8 +549,8 @@ const auto report = second.evaluate({solution}, {.stop = token});
 | Finding | Basis | Fix |
 | --- | --- | --- |
 | A node with dependencies but no work builds, then fails at run time with `std::bad_function_call`. | Run | Reject it in `build()` |
-| If starting the tasks of a run throws part-way ([graph_executor.cpp:593](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/graph_executor.cpp#L593)), those already started use variables that no longer exist. | Read | Solved by 2.1 |
-| Edges are stored twice ([dependency_graph.h:49](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/dependency_graph.h#L49)), and `id_range` does not work in a range-based `for`. | Read | Keep the packed arrays and return `std::span` |
+| If starting the tasks of a run throws part-way ([xgraph_executor.cpp:593](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_executor.cpp#L593)), those already started use variables that no longer exist. | Read | Solved by 2.1 |
+| Edges are stored twice ([xgraph_dependency_graph.h:49](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/include/xgraph_dependency_graph.h#L49)), and `id_range` does not work in a range-based `for`. | Read | Keep the packed arrays and return `std::span` |
 | The build prefers an installed googletest to the pinned submodule ([CMakeLists.txt:17](https://github.com/KhwarizmiAnalytix/XGraph/blob/b6e2e9b/ThirdParty/CMakeLists.txt#L17)). With GCC and Homebrew's copy, the tests do not link. | Run | Use the submodule by default |
 | CI has no ThreadSanitizer job. | Read | Add one; the tests already pass under it |
 | [README.md](../README.md) shows a Bazel test command, but there is no Bazel test target. | Read | Correct the example |
@@ -548,10 +589,10 @@ To leave alone:
 1. Decide the licence (1.5).
 2. Add the CI jobs: ThreadSanitizer, and the two tests of 1.2.
 3. Do 2.1, and the rest of 1.2. This also delivers "Run scenarios in parallel"
-   from the [next steps](design-and-pricing-integration.md#6-next-steps).
+   from the next steps (now in Instruments).
 4. Do 2.2.
 5. Do 2.4 as a new header beside the old one. Move the engine, then remove
-   `keyed_graph_builder`.
+   `xgraph_keyed_builder`.
 6. Do 2.3 and 2.5 together, because both change what `evaluate()` takes and
    returns.
 
@@ -591,8 +632,8 @@ The engine was Instruments `cf5db68` with Market `bf5b19c`. Timings are medians
 from a Release build with Clang 23 on one 14-core Apple silicon Mac. Ranges
 cover two to seven runs. Compare timings only within this review: a change of
 one ESTR quote now takes about 2.5 ms on four threads, against 5.0 to 5.2 ms in
-[section 4.4 of the design
-guide](design-and-pricing-integration.md#44-measured-with-calibrated-curves).
+section 4.4 of the design
+guide (now in Instruments).
 
 Limits:
 

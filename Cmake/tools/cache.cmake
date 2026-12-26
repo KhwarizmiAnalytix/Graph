@@ -4,7 +4,7 @@
 # =============================================================================
 # XSigma Compiler-Cache Configuration Module
 #
-# Provides xsigma_target_apply_cache() — a per-target compiler-cache setter.
+# Provides xgraph_target_apply_cache() — a per-target compiler-cache setter.
 # Each Library module declares its own XXX_ENABLE_CACHE / XXX_CACHE_BACKEND and
 # calls this function after add_library() so that compiler caches are scoped to
 # individual targets rather than globally overriding CMAKE_*_COMPILER_LAUNCHER.
@@ -16,11 +16,11 @@
 # =============================================================================
 # include_guard(GLOBAL)
 
-# xsigma_target_apply_cache(<target> <enable_var> <backend_var>) enable_var  –
+# xgraph_target_apply_cache(<target> <enable_var> <backend_var>) enable_var  –
 # boolean CACHE variable controlling whether caching is active (e.g.
 # LOGGING_ENABLE_CACHE) backend_var – string CACHE variable selecting the cache
 # program (e.g. LOGGING_CACHE_BACKEND: none|ccache|sccache|buildcache)
-function(xsigma_target_apply_cache target_name enable_var backend_var)
+function(xgraph_target_apply_cache target_name enable_var backend_var)
   if(NOT ${enable_var})
     message(STATUS "  -cache: ${target_name}: DISABLED")
     return()

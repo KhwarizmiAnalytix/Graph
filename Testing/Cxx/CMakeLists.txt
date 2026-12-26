@@ -4,7 +4,7 @@
 # =============================================================================
 # XGraph Library C++ Tests
 # =============================================================================
-xsigma_add_googletest()
+xgraph_add_googletest()
 
 file(GLOB_RECURSE test_sources LIST_DIRECTORIES false
      "${CMAKE_CURRENT_SOURCE_DIR}/Test*.cpp"
@@ -116,7 +116,7 @@ if(XGRAPH_ENABLE_BENCHMARK)
 
     string(REPLACE "Benchmark" "" bench_suffix "${bench_name}")
     string(TOLOWER "${bench_suffix}" bench_suffix_lower)
-    set(target_name "benchmark_graph_${bench_suffix_lower}")
+    set(target_name "benchmark_xgraph_${bench_suffix_lower}")
 
     add_executable(${target_name} "${_bench_source}")
 

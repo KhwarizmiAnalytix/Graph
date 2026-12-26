@@ -5,14 +5,14 @@
 # Library/XGraph — CMakeLists.txt
 #
 # Generic dependency-DAG task scheduler: build a graph of type-erased work items
-# with declared dependencies (graph_builder), then execute it in parallel
-# (graph_executor), respecting dependency order. The worker threads come from
+# with declared dependencies (xgraph_builder), then execute it in parallel
+# (xgraph_executor), respecting dependency order. The worker threads come from
 # Parallel's task queue, which is compiled into XGraph.
 # =============================================================================
 cmake_minimum_required(VERSION 3.16)
 
 include(lto)
-xsigma_lto_compute_default(_lto_default PROFILE SUPPORT)
+xgraph_lto_compute_default(_lto_default PROFILE SUPPORT)
 set(XGRAPH_LTO_MODE "${_lto_default}"
     CACHE STRING "LTO mode for XGraph: off | thin | full | ipo | auto"
 )
@@ -131,13 +131,13 @@ list(FILTER xgraph_sources EXCLUDE REGEX ".*/Testing/.*")
 
 add_library(XGraph ${xgraph_sources} ${xgraph_headers})
 target_compile_features(XGraph PUBLIC cxx_std_${XGRAPH_CXX_STANDARD})
-xsigma_target_apply_lto(XGraph XGRAPH)
+xgraph_target_apply_lto(XGraph XGRAPH)
 if(XGRAPH_ENABLE_SANITIZER)
-  xsigma_configure_sanitizer(XGRAPH)
+  xgraph_configure_sanitizer(XGRAPH)
 endif()
-xsigma_find_linker(${XGRAPH_LINKER_CHOICE} XGraph XGRAPH_LTO_MODE)
-xsigma_target_apply_cache(XGraph XGRAPH_ENABLE_CACHE XGRAPH_CACHE_BACKEND)
-xsigma_target_optional_icecc(XGraph XGRAPH_ENABLE_ICECC)
+xgraph_find_linker(${XGRAPH_LINKER_CHOICE} XGraph XGRAPH_LTO_MODE)
+xgraph_target_apply_cache(XGraph XGRAPH_ENABLE_CACHE XGRAPH_CACHE_BACKEND)
+xgraph_target_optional_icecc(XGraph XGRAPH_ENABLE_ICECC)
 
 # Parallel is embedded: the one part of it that XGraph uses, its task queue, is
 # compiled into XGraph's own library. Consumers neither need nor see Parallel.
@@ -209,11 +209,11 @@ configure_file(
 
 if(XGRAPH_ENABLE_CLANGTIDY)
   include(clang_tidy)
-  xsigma_target_clang_tidy(XGraph ${XGRAPH_ENABLE_FIX})
+  xgraph_target_clang_tidy(XGraph ${XGRAPH_ENABLE_FIX})
 endif()
 if(XGRAPH_ENABLE_IWYU)
   include(iwyu)
-  xsigma_apply_iwyu(XGraph)
+  xgraph_apply_iwyu(XGraph)
 endif()
 
 install(
@@ -272,7 +272,7 @@ if(XGRAPH_ENABLE_TESTING)
   )
 endif()
 if(XGRAPH_ENABLE_VALGRIND AND XGRAPH_ENABLE_TESTING)
-  xsigma_apply_valgrind_timeouts()
+  xgraph_apply_valgrind_timeouts()
 endif()
 
 message("")
@@ -281,7 +281,7 @@ message("  Cxx standard         : ${XGRAPH_CXX_STANDARD}")
 message("  Cache                : ${XGRAPH_ENABLE_CACHE}")
 message("  Cache backend        : ${XGRAPH_CACHE_BACKEND}")
 message("  Icecc                : ${XGRAPH_ENABLE_ICECC}")
-xsigma_print_lto_linker_summary(XGRAPH)
+xgraph_print_lto_linker_summary(XGRAPH)
 message("  Coverage             : ${XGRAPH_ENABLE_COVERAGE}")
 message("  Testing              : ${XGRAPH_ENABLE_TESTING}")
 message("  Gtest                : ${XGRAPH_ENABLE_GTEST}")

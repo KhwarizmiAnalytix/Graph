@@ -168,13 +168,13 @@ function(_set_third_party_folder_properties name binary_dir)
 endfunction()
 
 # -----------------------------------------------------------------------------
-# xsigma_clang_windows_gtest_workaround
+# xgraph_clang_windows_gtest_workaround
 # -----------------------------------------------------------------------------
 # Clang 22+ can crash (frontend ICE) compiling gtest-all.cc with global -gcodeview and -O3 on
 # Windows. -g0 on the gtest targets only overrides -gcodeview for those TUs (same approach as
 # optional per-TU workarounds for heavy test translation units). Call once after all Library/* trees that
 # may add googletest have been processed (root CMakeLists.txt).
-function(xsigma_clang_windows_gtest_workaround)
+function(xgraph_clang_windows_gtest_workaround)
   if(NOT WIN32)
     return()
   endif()
@@ -802,7 +802,10 @@ endfunction()
 # =============================================================================
 # GoogleTest — bundled via add_third_party_library (shared by all */Testing/Cxx)
 # =============================================================================
-function(xsigma_add_googletest)
+function(xgraph_add_googletest)
+    # Always the pinned submodule: an installed googletest built with another
+    # compiler does not link (GCC with Homebrew's copy, for one).
+    set(XSIGMA_ENABLE_EXTERNAL OFF)
     set(BUILD_GMOCK OFF CACHE BOOL "Disable Google Mock" FORCE)
     set(INSTALL_GTEST OFF CACHE BOOL "Disable Google Test install" FORCE)
     set(gtest_build_samples OFF CACHE BOOL "Disable Google Test samples" FORCE)

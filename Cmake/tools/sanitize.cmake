@@ -15,16 +15,16 @@
 # option(XXX_ENABLE_SANITIZER "..." OFF) set(XXX_SANITIZER_TYPE "address" CACHE
 # STRING "...") set_property(CACHE XXX_SANITIZER_TYPE PROPERTY STRINGS address
 # undefined thread memory leak) mark_as_advanced(XXX_ENABLE_SANITIZER
-# XXX_SANITIZER_TYPE) ... include(sanitize) xsigma_configure_sanitizer(XXX)
+# XXX_SANITIZER_TYPE) ... include(sanitize) xgraph_configure_sanitizer(XXX)
 
 include_guard(GLOBAL)
 
-# xsigma_configure_sanitizer(module_name)
+# xgraph_configure_sanitizer(module_name)
 #
 # Applies sanitizer flags for the given module using that module's
 # XXX_ENABLE_SANITIZER and XXX_SANITIZER_TYPE cache variables. Adding or
 # removing a module requires no change to this file.
-function(xsigma_configure_sanitizer module_name)
+function(xgraph_configure_sanitizer module_name)
   # Compiler check
   set(_is_clang FALSE)
   set(_is_gnu FALSE)

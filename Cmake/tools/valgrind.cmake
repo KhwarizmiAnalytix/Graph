@@ -13,7 +13,7 @@
 # option(XXX_ENABLE_VALGRIND "Execute XXX test suite with Valgrind" OFF)
 # mark_as_advanced(XXX_ENABLE_VALGRIND) ... if(XXX_ENABLE_VALGRIND)
 # include(valgrind) endif() ... if(XXX_ENABLE_VALGRIND AND XXX_ENABLE_TESTING)
-# xsigma_apply_valgrind_timeouts() endif()
+# xgraph_apply_valgrind_timeouts() endif()
 
 message(STATUS "Configuring Valgrind memory checking...")
 
@@ -146,7 +146,7 @@ message(STATUS "Use 'ctest -T memcheck' to run tests with Valgrind")
 # Call after all tests are registered in the module. Multiplies existing
 # timeouts by PROJECT_VALGRIND_TIMEOUT_MULTIPLIER.
 
-function(xsigma_apply_valgrind_timeouts)
+function(xgraph_apply_valgrind_timeouts)
   get_property(all_tests DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} PROPERTY TESTS)
 
   foreach(test_name ${all_tests})

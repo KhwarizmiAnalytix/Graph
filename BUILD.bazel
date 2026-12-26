@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # Standalone XGraph library: public headers in include/, sources in src/. Clients write
-# #include "graph_session.h". Parallel's task queue is compiled into XGraph, as in
+# #include "xgraph_session.h". Parallel's task queue is compiled into XGraph, as in
 # src/CMakeLists.txt; clients neither need nor see it.
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_pkg//pkg:install.bzl", "pkg_install")

@@ -28,11 +28,11 @@
 #include <vector>
 
 #include "XGraphTest.h"
-#include "dependency_graph.h"
-#include "graph_builder.h"
-#include "graph_executor.h"
-#include "graph_session.h"
-#include "graph_types.h"
+#include "xgraph_builder.h"
+#include "xgraph_dependency_graph.h"
+#include "xgraph_executor.h"
+#include "xgraph_session.h"
+#include "xgraph_types.h"
 
 using namespace xgraph;
 
@@ -58,9 +58,9 @@ struct operation
 /// The nodes of a compiled program, by position of the variable or the output.
 struct program
 {
-    std::shared_ptr<const dependency_graph> graph_;
-    std::vector<node_id>                    values_;
-    std::vector<node_id>                    seeds_;
+    std::shared_ptr<const xgraph_dependency_graph> graph_;
+    std::vector<node_id>                           values_;
+    std::vector<node_id>                           seeds_;
     /// Empty for a variable that no output depends on.
     std::vector<std::optional<node_id>> adjoints_;
 
@@ -100,10 +100,10 @@ public:
     program compile(
         const std::vector<std::size_t>& outputs, const std::vector<vec>& constants = {}) const
     {
-        graph_builder builder;
-        program       out;
-        std::size_t   leaves = 0;
-        const auto    leaf   = [&](const std::string& name)
+        xgraph_builder builder;
+        program        out;
+        std::size_t    leaves = 0;
+        const auto     leaf   = [&](const std::string& name)
         {
             if (constants.empty())
             {
@@ -148,8 +148,8 @@ public:
             }
         }
 
-        std::shared_ptr<dependency_graph> built;
-        const graph_status                status = builder.build(built);
+        std::shared_ptr<xgraph_dependency_graph> built;
+        const xgraph_status                      status = builder.build(built);
         EXPECT_TRUE(status.ok()) << status.message();
         out.graph_ = std::move(built);
         return out;
@@ -180,7 +180,7 @@ private:
         return out;
     }
 
-    static node_id add_adjoint(graph_builder&               builder,
+    static node_id add_adjoint(xgraph_builder&              builder,
         const std::string&                                  name,
         const std::vector<std::pair<node_id, std::size_t>>& terms)
     {
@@ -217,7 +217,7 @@ private:
         return id;
     }
 
-    void add_pullback(graph_builder&                               builder,
+    void add_pullback(xgraph_builder&                              builder,
         std::size_t                                                i,
         const program&                                             nodes,
         std::vector<std::vector<std::pair<node_id, std::size_t>>>& contributions) const
@@ -312,14 +312,17 @@ operation affine(const vec& weights, double shift = 0)
 class run_log
 {
 public:
-    graph_executor_options options(int threads)
+    xgraph_executor_options options(int threads)
     {
-        graph_executor_options out;
+        xgraph_executor_options out;
         out.number_of_threads = threads;
-        out.on_node_start     = [this](node_id, const std::string& name)
+        out.on_node_event     = [this](const xgraph_node_event& event)
         {
-            const std::scoped_lock lock(mutex_);
-            names_.insert(name);
+            if (event.state_ == xgraph_node_state::started)
+            {
+                const std::scoped_lock lock(mutex_);
+                names_.insert(event.name_);
+            }
         };
         return out;
     }
@@ -335,14 +338,14 @@ private:
     std::multiset<std::string> names_;
 };
 
-graph_executor_options threads(int count)
+xgraph_executor_options threads(int count)
 {
-    graph_executor_options out;
+    xgraph_executor_options out;
     out.number_of_threads = count;
     return out;
 }
 
-vec at(const graph_session& session, std::optional<node_id> id)
+vec at(const xgraph_session& session, std::optional<node_id> id)
 {
     const std::any* result = id ? session.result(*id) : nullptr;
     if (result == nullptr)
@@ -352,9 +355,9 @@ vec at(const graph_session& session, std::optional<node_id> id)
     return std::any_cast<const vec&>(*result);
 }
 
-double value_of(graph_session& session, node_id id)
+double value_of(xgraph_session& session, node_id id)
 {
-    const graph_execution_status status = session.evaluate({id});
+    const xgraph_execution_status status = session.evaluate({id});
     EXPECT_TRUE(status.ok()) << status.message();
     return at(session, id)[0];
 }
@@ -362,11 +365,11 @@ double value_of(graph_session& session, node_id id)
 /// A program of scalar inputs with one output, seeded with one.
 struct scalar_function
 {
-    program       program_;
-    std::size_t   output_;
-    graph_session session_;
+    program        program_;
+    std::size_t    output_;
+    xgraph_session session_;
 
-    scalar_function(const tape& record, std::size_t output, const vec& x, graph_executor& executor)
+    scalar_function(const tape& record, std::size_t output, const vec& x, xgraph_executor& executor)
         : program_(record.compile({output})), output_(output), session_(program_.graph_, executor)
     {
         for (std::size_t i = 0; i < x.size(); ++i)
@@ -380,7 +383,7 @@ struct scalar_function
 
     vec gradient(std::size_t inputs)
     {
-        const graph_execution_status status = session_.evaluate(program_.adjoint_targets());
+        const xgraph_execution_status status = session_.evaluate(program_.adjoint_targets());
         EXPECT_TRUE(status.ok()) << status.message();
         vec out;
         out.reserve(inputs);
@@ -398,7 +401,7 @@ struct scalar_function
         const double  x       = at(session_, input)[0];
         const auto    shifted = [&](double by)
         {
-            graph_session scenario = session_;
+            xgraph_session scenario = session_;
             EXPECT_TRUE(scenario.set_input(input, vec{x + by}));
             return value_of(scenario, program_.values_[output_]);
         };
@@ -578,7 +581,7 @@ operation dot()
 }  // namespace
 
 // f = (a b + sin a) exp(b), where both inputs reach the output twice.
-TEST(GraphAad, matches_a_closed_form)
+TEST(XGraphAad, matches_a_closed_form)
 {
     tape              record;
     const std::size_t a   = record.input("a");
@@ -589,7 +592,7 @@ TEST(GraphAad, matches_a_closed_form)
     const std::size_t f =
         record.apply("f", product(), {sum, record.apply("exp b", exponential(), {b})});
 
-    graph_executor  executor(threads(4));
+    xgraph_executor executor(threads(4));
     const double    x = 0.7;
     const double    y = -0.3;
     scalar_function function(record, f, {x, y}, executor);
@@ -600,7 +603,7 @@ TEST(GraphAad, matches_a_closed_form)
 }
 
 // One dependency listed twice, x * x, sends back two contributions.
-TEST(GraphAad, a_repeated_argument_contributes_once_per_use)
+TEST(XGraphAad, a_repeated_argument_contributes_once_per_use)
 {
     tape              record;
     const std::size_t x      = record.input("x");
@@ -608,7 +611,7 @@ TEST(GraphAad, a_repeated_argument_contributes_once_per_use)
     const std::size_t fifth =
         record.apply("x^5", product(), {record.apply("x^4", product(), {square, square}), x});
 
-    graph_executor  executor(threads(2));
+    xgraph_executor executor(threads(2));
     scalar_function function(record, fifth, {1.5}, executor);
     EXPECT_DOUBLE_EQ(function.value(), std::pow(1.5, 5));
     EXPECT_DOUBLE_EQ(function.gradient(1)[0], 5 * std::pow(1.5, 4));
@@ -616,7 +619,7 @@ TEST(GraphAad, a_repeated_argument_contributes_once_per_use)
 
 // The Rosenbrock function of 200 variables: the whole gradient takes one run of
 // each node, however many inputs there are.
-TEST(GraphAad, one_backward_pass_gives_every_derivative)
+TEST(XGraphAad, one_backward_pass_gives_every_derivative)
 {
     constexpr std::size_t    kCount = 200;
     tape                     record;
@@ -649,7 +652,7 @@ TEST(GraphAad, one_backward_pass_gives_every_derivative)
     const std::size_t f = record.apply("f", affine(weights), terms);
 
     run_log         log;
-    graph_executor  executor(log.options(8));
+    xgraph_executor executor(log.options(8));
     scalar_function function(record, f, x, executor);
     expect_near(function.gradient(kCount), expected, 1e-12);
 
@@ -663,10 +666,10 @@ TEST(GraphAad, one_backward_pass_gives_every_derivative)
 // Random programs with shared, repeated and unused variables. The gradient
 // agrees with dual numbers, does not depend on the number of threads or on how
 // the graph is run, and stays right when an input changes in place.
-TEST(GraphAad, agrees_with_forward_mode_on_random_programs)
+TEST(XGraphAad, agrees_with_forward_mode_on_random_programs)
 {
-    graph_executor sequential(threads(1));
-    graph_executor parallel(threads(4));
+    xgraph_executor sequential(threads(1));
+    xgraph_executor parallel(threads(4));
     for (std::uint32_t seed = 0; seed < 200; ++seed)
     {
         SCOPED_TRACE("seed " + std::to_string(seed));
@@ -681,22 +684,24 @@ TEST(GraphAad, agrees_with_forward_mode_on_random_programs)
         expect_near(gradient, first, 1e-12);
         EXPECT_EQ(many.gradient(inputs), gradient);
 
-        // run_to releases each value after its last reader, which here is
-        // usually a backward node.
+        // keep_only_targets releases each value after its last reader, which
+        // here is usually a backward node.
         std::vector<vec> constants;
         for (const double value : x)
         {
             constants.push_back({value});
         }
         constants.push_back({1.0});
-        const program fixed = random.record().compile({random.output()}, constants);
-        std::unordered_map<node_id, std::any> results;
-        ASSERT_TRUE(parallel.run_to(*fixed.graph_, fixed.adjoint_targets(), results).ok());
+        const program           fixed = random.record().compile({random.output()}, constants);
+        xgraph_session          lean(fixed.graph_, parallel);
+        xgraph_evaluate_options release;
+        release.keep_only_targets = true;
+        ASSERT_TRUE(lean.evaluate(fixed.adjoint_targets(), release).ok());
         for (std::size_t i = 0; i < inputs; ++i)
         {
             if (const auto& adjoint = fixed.adjoints_[i]; adjoint)
             {
-                EXPECT_EQ(std::any_cast<vec>(results.at(*adjoint)), vec{gradient[i]});
+                EXPECT_EQ(std::any_cast<vec>(*lean.result(*adjoint)), vec{gradient[i]});
             }
         }
 
@@ -712,7 +717,7 @@ TEST(GraphAad, agrees_with_forward_mode_on_random_programs)
 
 // Two outputs of two inputs, through a vector-valued node. Each seed selects a
 // row of the Jacobian, and a new seed runs the backward nodes only.
-TEST(GraphAad, seeds_select_the_output_without_a_new_forward_pass)
+TEST(XGraphAad, seeds_select_the_output_without_a_new_forward_pass)
 {
     tape              record;
     const std::size_t a = record.input("a");
@@ -721,10 +726,10 @@ TEST(GraphAad, seeds_select_the_output_without_a_new_forward_pass)
     const std::size_t u = record.apply("u", dot(), {z, z});
     const std::size_t v = record.apply("v", product(), {u, a});
 
-    run_log        log;
-    graph_executor executor(log.options(4));
-    const program  compiled = record.compile({u, v});
-    graph_session  session(compiled.graph_, executor);
+    run_log         log;
+    xgraph_executor executor(log.options(4));
+    const program   compiled = record.compile({u, v});
+    xgraph_session  session(compiled.graph_, executor);
     ASSERT_TRUE(session.set_input(compiled.values_[a], vec{0.8}));
     ASSERT_TRUE(session.set_input(compiled.values_[b], vec{-0.5}));
     const auto row = [&](double u_bar, double v_bar)
@@ -756,7 +761,7 @@ TEST(GraphAad, seeds_select_the_output_without_a_new_forward_pass)
 
 // A node that iterates to a solution is differentiated at the solution. Bumped
 // values come from copies of the session, which must not disturb it.
-TEST(GraphAad, differentiates_through_a_solver)
+TEST(XGraphAad, differentiates_through_a_solver)
 {
     tape              record;
     const std::size_t a = record.input("a");
@@ -767,7 +772,7 @@ TEST(GraphAad, differentiates_through_a_solver)
         {record.apply("ab", product(), {a, b}), record.apply("sin b", sine(), {b})});
     const std::size_t f = record.apply("f", dot(), {z, w});
 
-    graph_executor  executor(threads(4));
+    xgraph_executor executor(threads(4));
     scalar_function function(record, f, {0.9, 0.6}, executor);
     const double    value    = function.value();
     const vec       gradient = function.gradient(2);
@@ -783,7 +788,7 @@ TEST(GraphAad, differentiates_through_a_solver)
 
 // f joins g(a) and h(b). After a change of a, a linear join leaves the backward
 // branch of b alone, while a product must send b a new adjoint.
-TEST(GraphAad, a_change_reruns_only_the_adjoints_that_read_it)
+TEST(XGraphAad, a_change_reruns_only_the_adjoints_that_read_it)
 {
     const auto ran_after_change = [](const operation& join, double expected_a, double expected_b)
     {
@@ -794,7 +799,7 @@ TEST(GraphAad, a_change_reruns_only_the_adjoints_that_read_it)
             "f", join, {record.apply("g", sine(), {a}), record.apply("h", sine(), {b})});
 
         run_log         log;
-        graph_executor  executor(log.options(4));
+        xgraph_executor executor(log.options(4));
         scalar_function function(record, f, {0.1, 0.2}, executor);
         function.value();
         function.gradient(2);
@@ -825,7 +830,7 @@ TEST(GraphAad, a_change_reruns_only_the_adjoints_that_read_it)
 
 // sqrt has a value at zero and no derivative there. The value and the other
 // adjoints survive the failure, and a better input recovers the rest.
-TEST(GraphAad, a_failed_pullback_keeps_the_values_and_the_other_adjoints)
+TEST(XGraphAad, a_failed_pullback_keeps_the_values_and_the_other_adjoints)
 {
     operation         root = {[](const std::vector<vec>& x) { return vec{std::sqrt(x[0][0])}; },
                 [](const std::vector<vec>&, const vec& y, const vec& y_bar)
@@ -841,13 +846,13 @@ TEST(GraphAad, a_failed_pullback_keeps_the_values_and_the_other_adjoints)
     const std::size_t b = record.input("b");
     const std::size_t f = record.apply("f", affine({1, 3}), {record.apply("sqrt a", root, {a}), b});
 
-    graph_executor  executor(threads(2));
+    xgraph_executor executor(threads(2));
     scalar_function function(record, f, {0, 2}, executor);
     EXPECT_DOUBLE_EQ(function.value(), 6);
 
-    graph_session&               session  = function.session_;
-    const program&               compiled = function.program_;
-    const graph_execution_status status   = session.evaluate(compiled.adjoint_targets());
+    xgraph_session&               session  = function.session_;
+    const program&                compiled = function.program_;
+    const xgraph_execution_status status   = session.evaluate(compiled.adjoint_targets());
     EXPECT_FALSE(status.ok());
     EXPECT_EQ(compiled.graph_->node_at(status.failed_node()).name_, "pullback sqrt a");
     EXPECT_NE(status.message().find("no derivative at zero"), std::string::npos);
@@ -860,7 +865,7 @@ TEST(GraphAad, a_failed_pullback_keeps_the_values_and_the_other_adjoints)
 }
 
 // A variable that no output depends on has no backward node.
-TEST(GraphAad, unused_variables_have_no_adjoint)
+TEST(XGraphAad, unused_variables_have_no_adjoint)
 {
     tape              record;
     const std::size_t a      = record.input("a");
@@ -874,8 +879,8 @@ TEST(GraphAad, unused_variables_have_no_adjoint)
     EXPECT_FALSE(compiled.adjoints_[side].has_value());
 
     // Its input may stay without a value.
-    graph_executor executor(threads(1));
-    graph_session  session(compiled.graph_, executor);
+    xgraph_executor executor(threads(1));
+    xgraph_session  session(compiled.graph_, executor);
     ASSERT_TRUE(session.set_input(compiled.values_[a], vec{0.0}));
     ASSERT_TRUE(session.set_input(compiled.seeds_[0], vec{1.0}));
     ASSERT_TRUE(session.evaluate(compiled.adjoint_targets()).ok());

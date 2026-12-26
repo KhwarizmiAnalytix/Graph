@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -15,19 +14,18 @@
 #include <vector>
 
 #include "XGraphTest.h"
-#include "dependency_graph.h"
-#include "graph_builder.h"
-#include "graph_executor.h"
-#include "graph_session.h"
-#include "graph_types.h"
-#include "keyed_graph_builder.h"
+#include "xgraph_builder.h"
+#include "xgraph_dependency_graph.h"
+#include "xgraph_executor.h"
+#include "xgraph_session.h"
+#include "xgraph_types.h"
 
 using namespace xgraph;
 
 namespace
 {
 
-double value_of(const graph_session& session, node_id id)
+double value_of(const xgraph_session& session, node_id id)
 {
     const std::any* result = session.result(id);
     return result == nullptr ? -1.0 : std::any_cast<double>(*result);
@@ -37,19 +35,19 @@ double value_of(const graph_session& session, node_id id)
 /// each computed node runs.
 struct two_curve_market
 {
-    std::shared_ptr<dependency_graph> graph_;
-    node_id                           discount_quote_ = 0;
-    node_id                           forecast_quote_ = 0;
-    node_id                           discount_       = 0;
-    node_id                           forecast_       = 0;
-    node_id                           price_          = 0;
-    std::atomic<int>                  discount_runs_{0};
-    std::atomic<int>                  forecast_runs_{0};
-    std::atomic<int>                  price_runs_{0};
+    std::shared_ptr<xgraph_dependency_graph> graph_;
+    node_id                                  discount_quote_ = 0;
+    node_id                                  forecast_quote_ = 0;
+    node_id                                  discount_       = 0;
+    node_id                                  forecast_       = 0;
+    node_id                                  price_          = 0;
+    std::atomic<int>                         discount_runs_{0};
+    std::atomic<int>                         forecast_runs_{0};
+    std::atomic<int>                         price_runs_{0};
 
     two_curve_market()
     {
-        graph_builder builder;
+        xgraph_builder builder;
         discount_quote_ = builder.add_input("discount quote");
         forecast_quote_ = builder.add_input("forecast quote");
         discount_       = builder.add_node("discount",
@@ -80,11 +78,11 @@ struct two_curve_market
 
 }  // namespace
 
-TEST(GraphSession, new_quote_recomputes_only_what_depends_on_it)
+TEST(XGraphSession, new_quote_recomputes_only_what_depends_on_it)
 {
     two_curve_market market;
-    graph_executor   executor;
-    graph_session    session(market.graph_, executor);
+    xgraph_executor  executor;
+    xgraph_session   session(market.graph_, executor);
     ASSERT_TRUE(session.set_input(market.discount_quote_, 1.0));
     ASSERT_TRUE(session.set_input(market.forecast_quote_, 2.0));
     ASSERT_TRUE(session.evaluate({market.price_}).ok());
@@ -106,11 +104,11 @@ TEST(GraphSession, new_quote_recomputes_only_what_depends_on_it)
     EXPECT_EQ(market.price_runs_.load(), 2);
 }
 
-TEST(GraphSession, evaluates_only_what_the_targets_need)
+TEST(XGraphSession, evaluates_only_what_the_targets_need)
 {
     two_curve_market market;
-    graph_executor   executor;
-    graph_session    session(market.graph_, executor);
+    xgraph_executor  executor;
+    xgraph_session   session(market.graph_, executor);
     ASSERT_TRUE(session.set_input(market.discount_quote_, 1.0));
 
     // The forecast quote has no value, and the discount curve needs none.
@@ -123,16 +121,16 @@ TEST(GraphSession, evaluates_only_what_the_targets_need)
 
 // A copy is a scenario: it shares what it did not change, by address, and
 // neither session sees the other's inputs.
-TEST(GraphSession, copy_shares_results_and_is_independent)
+TEST(XGraphSession, copy_shares_results_and_is_independent)
 {
     two_curve_market market;
-    graph_executor   executor;
-    graph_session    base(market.graph_, executor);
+    xgraph_executor  executor;
+    xgraph_session   base(market.graph_, executor);
     ASSERT_TRUE(base.set_input(market.discount_quote_, 1.0));
     ASSERT_TRUE(base.set_input(market.forecast_quote_, 2.0));
     ASSERT_TRUE(base.evaluate({market.price_}).ok());
 
-    graph_session bumped = base;
+    xgraph_session bumped = base;
     ASSERT_TRUE(bumped.set_input(market.forecast_quote_, 3.0));
     ASSERT_TRUE(bumped.evaluate({market.price_}).ok());
     EXPECT_DOUBLE_EQ(value_of(base, market.price_), 210.0);
@@ -141,15 +139,15 @@ TEST(GraphSession, copy_shares_results_and_is_independent)
     EXPECT_EQ(market.discount_runs_.load(), 1);
 }
 
-TEST(GraphSession, input_without_a_value_is_reported_and_can_be_supplied)
+TEST(XGraphSession, input_without_a_value_is_reported_and_can_be_supplied)
 {
     two_curve_market market;
-    graph_executor   executor;
-    graph_session    session(market.graph_, executor);
+    xgraph_executor  executor;
+    xgraph_session   session(market.graph_, executor);
     ASSERT_TRUE(session.set_input(market.discount_quote_, 1.0));
 
-    const graph_execution_status status = session.evaluate({market.price_});
-    EXPECT_EQ(status.code(), graph_execution_status_code::node_failed);
+    const xgraph_execution_status status = session.evaluate({market.price_});
+    EXPECT_EQ(status.code(), xgraph_execution_status_code::node_failed);
     EXPECT_EQ(status.failed_node(), market.forecast_quote_);
     EXPECT_EQ(status.message(), "input \"forecast quote\" has no value");
     EXPECT_EQ(session.result(market.price_), nullptr);
@@ -161,72 +159,21 @@ TEST(GraphSession, input_without_a_value_is_reported_and_can_be_supplied)
     EXPECT_EQ(market.discount_runs_.load(), 1);
 }
 
-TEST(GraphSession, rejects_nodes_that_are_not_inputs_or_not_in_the_graph)
+TEST(XGraphSession, rejects_nodes_that_are_not_inputs_or_not_in_the_graph)
 {
     two_curve_market market;
-    graph_executor   executor;
-    graph_session    session(market.graph_, executor);
+    xgraph_executor  executor;
+    xgraph_session   session(market.graph_, executor);
     const node_id    outside = market.graph_->node_count();
     EXPECT_FALSE(session.set_input(market.discount_, 1.0));
     EXPECT_FALSE(session.set_input(outside, 1.0));
     EXPECT_EQ(session.result(outside), nullptr);
 
     ASSERT_TRUE(session.set_input(market.discount_quote_, 1.0));
-    const graph_execution_status status = session.evaluate({market.discount_, outside});
-    EXPECT_EQ(status.code(), graph_execution_status_code::node_failed);
+    const xgraph_execution_status status = session.evaluate({market.discount_, outside});
+    EXPECT_EQ(status.code(), xgraph_execution_status_code::invalid_target);
     EXPECT_EQ(status.failed_node(), outside);
     EXPECT_EQ(market.discount_runs_.load(), 0);
-}
-
-// Outside a session an input has no value, and the other kinds of run say so.
-TEST(GraphSession, input_fails_an_ordinary_run)
-{
-    two_curve_market                      market;
-    graph_executor                        executor;
-    std::unordered_map<node_id, std::any> results;
-    const graph_execution_status          status =
-        executor.run_to(*market.graph_, {market.discount_}, results);
-    EXPECT_EQ(status.failed_node(), market.discount_quote_);
-    EXPECT_NE(status.message().find("has no value"), std::string::npos);
-}
-
-// A keyed resolver declares an input by leaving its work empty, and find()
-// gives the node to set.
-TEST(GraphSession, keyed_builder_declares_inputs)
-{
-    using builder_t = keyed_graph_builder<std::string>;
-    builder_t              builder;
-    builder_t::resolver_fn resolver;
-    resolver =
-        [&](const std::string& key, builder_t& ctx, std::string& out_name, node_work& out_work)
-    {
-        out_name = key;
-        if (key == "quote")
-        {
-            return graph_status::success();
-        }
-        out_work = [](const std::vector<std::any>& inputs) -> std::any
-        { return std::any_cast<double>(inputs[0]) * 10.0; };
-        node_id quote;
-        return ctx.resolve("quote", resolver, quote);
-    };
-    node_id curve;
-    ASSERT_TRUE(builder.resolve("curve", resolver, curve).ok());
-    EXPECT_EQ(builder.find("other"), std::nullopt);
-    EXPECT_EQ(builder.find("curve"), curve);
-    const std::optional<node_id> quote = builder.find("quote");
-    ASSERT_TRUE(quote.has_value());
-
-    std::shared_ptr<dependency_graph> g;
-    ASSERT_TRUE(builder.build(g).ok());
-    EXPECT_TRUE(g->is_input(*quote));
-    EXPECT_FALSE(g->is_input(curve));
-
-    graph_executor executor;
-    graph_session  session(g, executor);
-    ASSERT_TRUE(session.set_input(*quote, 1.5));
-    ASSERT_TRUE(session.evaluate({curve}).ok());
-    EXPECT_DOUBLE_EQ(value_of(session, curve), 15.0);
 }
 
 namespace
@@ -237,12 +184,12 @@ namespace
 class random_session
 {
 public:
-    random_session(std::uint32_t seed, graph_executor& executor)
+    random_session(std::uint32_t seed, xgraph_executor& executor)
         : random_(seed), inputs_(1 + pick(5)), dependencies_(inputs_ + 4 + pick(56)),
           input_values_(inputs_, 0), up_to_date_(dependencies_.size(), 0),
           runs_(std::make_shared<std::vector<std::atomic<int>>>(dependencies_.size()))
     {
-        graph_builder builder;
+        xgraph_builder builder;
         for (node_id id = 0; id < dependencies_.size(); ++id)
         {
             if (id < inputs_)
@@ -272,9 +219,9 @@ public:
                 builder.depends_on(id, dependencies_[id].back());
             }
         }
-        std::shared_ptr<dependency_graph> g;
+        std::shared_ptr<xgraph_dependency_graph> g;
         EXPECT_TRUE(builder.build(g).ok());
-        session_ = std::make_unique<graph_session>(g, executor);
+        session_ = std::make_unique<xgraph_session>(g, executor);
         for (node_id input = 0; input < inputs_; ++input)
         {
             change_input(input);
@@ -326,7 +273,7 @@ private:
         }
     }
 
-    void check(const std::vector<node_id>& targets, const graph_execution_status& status)
+    void check(const std::vector<node_id>& targets, const xgraph_execution_status& status)
     {
         const std::size_t count = dependencies_.size();
         std::vector<char> needed(count, 0);
@@ -388,7 +335,7 @@ private:
     std::vector<char>                              up_to_date_;
     std::shared_ptr<std::vector<std::atomic<int>>> runs_;
     std::shared_ptr<node_id>                       broken_ = std::make_shared<node_id>(0);
-    std::unique_ptr<graph_session>                 session_;
+    std::unique_ptr<xgraph_session>                session_;
 };
 
 }  // namespace
@@ -396,9 +343,9 @@ private:
 // Whatever the graph and the order of changes, failures and requests, a
 // session holds the same values as a full recomputation and runs exactly the
 // nodes that are needed and out of date.
-TEST(GraphSession, matches_a_full_recomputation_on_random_graphs)
+TEST(XGraphSession, matches_a_full_recomputation_on_random_graphs)
 {
-    graph_executor executor(graph_executor_options{4, {}, {}});
+    xgraph_executor executor(xgraph_executor_options{4, {}, {}});
     for (std::uint32_t seed = 0; seed < 200 && !HasFailure(); ++seed)
     {
         SCOPED_TRACE("seed " + std::to_string(seed));

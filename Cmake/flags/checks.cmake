@@ -298,38 +298,6 @@ if(NOT DEFINED TEMP_EXCEPTION_HANDLING_VALIDATED)
 endif()
 
 # =============================================================================
-# # Platform-Specific Validations
-
-# Windows-specific checks
-if(TEMP_PLATFORM_WINDOWS)
-  if(NOT DEFINED TEMP_WINDOWS_VALIDATED)
-    check_include_file("windows.h" HAVE_WINDOWS_H)
-    if(NOT HAVE_WINDOWS_H)
-      message(
-        FATAL_ERROR "XSigma: Windows.h header not found on Windows platform"
-      )
-    endif()
-    set(TEMP_WINDOWS_VALIDATED TRUE CACHE INTERNAL
-                                          "Windows validation completed"
-    )
-    message(STATUS "XSigma: Windows platform validation completed")
-  endif()
-endif()
-
-# Unix-specific checks
-if(TEMP_PLATFORM_LINUX OR TEMP_PLATFORM_MACOS)
-  if(NOT DEFINED TEMP_UNIX_VALIDATED)
-    check_include_file("unistd.h" HAVE_UNISTD_H)
-    check_include_file("pthread.h" HAVE_PTHREAD_H)
-    if(NOT HAVE_UNISTD_H OR NOT HAVE_PTHREAD_H)
-      message(FATAL_ERROR "XSigma: Required Unix headers not found")
-    endif()
-    set(TEMP_UNIX_VALIDATED TRUE CACHE INTERNAL "Unix validation completed")
-    message(STATUS "XSigma: Unix platform validation completed")
-  endif()
-endif()
-
-# =============================================================================
 # Validation Completion and Caching
 
 # Mark validation as completed for this configuration

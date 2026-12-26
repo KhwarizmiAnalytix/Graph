@@ -16,11 +16,9 @@ Modules are then included as `include(<name>)` (e.g. `include(cache)`), not `inc
 
 | Module | Role |
 |--------|------|
-| [`xcode_toolchain.cmake`](#xcode_toolchaincmake) | Align Xcode generator with Homebrew LLVM `xctoolchain` (before `project()`) |
-| [`summary.cmake`](#summarycmake) | `print_configuration_summary()` — human-readable configure report |
 | [`cache.cmake`](#cachecmake) | Per-target compiler launchers (`ccache`, `sccache`, `buildcache`) |
 | [`helper_macros.cmake`](#helper_macroscmake) | IDE source groups, Icecream launcher, naming helper |
-| [`lto.cmake`](#ltocmake) | Per-target LTO (`xsigma_target_apply_lto`) + `xsigma_find_linker` (fast / LTO-safe linkers) |
+| [`lto.cmake`](#ltocmake) | Per-target LTO (`xgraph_target_apply_lto`) + `xgraph_find_linker` (fast / LTO-safe linkers) |
 | [`coverage.cmake`](#coveragecmake) | Compiler flags for GCC/Clang/MSVC coverage workflows |
 | [`sanitize.cmake`](#sanitizecmake) | Per-module ASan/UBSan/TSan/MSan/LSan via `*build` interface targets |
 | [`clang_tidy.cmake`](#clang_tidycmake) | `clang-tidy` on targets; optional fix mode |
@@ -30,36 +28,9 @@ Modules are then included as `include(<name>)` (e.g. `include(cache)`), not `inc
 
 ---
 
-## `xcode_toolchain.cmake`
-
-**When:** Must be **`include()`d before `project()`** so compiler detection uses the toolchain’s `clang`/`clang++`.
-
-**Behavior:**
-
-- No-op unless `CMAKE_GENERATOR` is `Xcode`.
-- Looks for Homebrew LLVM at `/opt/homebrew/opt/llvm` via `llvm-config`.
-- Expects a registered Xcode toolchain under `~/Library/Developer/Toolchains`, e.g. `LLVM<version>.xctoolchain` (symlink from `.../opt/llvm/Toolchains/...`).
-- Sets `CMAKE_XCODE_ATTRIBUTE_TOOLCHAINS` to `org.llvm.<version>`.
-- Forces `CMAKE_C_COMPILER` / `CMAKE_CXX_COMPILER` to the toolchain’s `usr/bin/clang` and `clang++`.
-- Sets `PROJECT_LLVM_INSTALL_PREFIX` to the Homebrew LLVM prefix for consistent link paths.
-
-If LLVM is missing or the toolchain is not registered, the module falls back to Apple’s default Clang and logs status or warning messages.
-
----
-
-## `summary.cmake`
-
-**API:** `print_configuration_summary()`
-
-**Purpose:** Prints a **global** configure summary: CMake and compiler identity, default C++ standard, toolchain flags, build type, top-level compile definitions, paths, `BUILD_SHARED_LIBS`, and `XSIGMA_ENABLE_EXTERNAL`. Per-library CMake flags are printed at the end of each `Library/*/CMakeLists.txt`.
-
-**Note:** Call `print_configuration_summary()` once after all `add_subdirectory(Library/...)` calls (see root `CMakeLists.txt`).
-
----
-
 ## `cache.cmake`
 
-**API:** `xsigma_target_apply_cache(<target> <enable_var> <backend_var>)`
+**API:** `xgraph_target_apply_cache(<target> <enable_var> <backend_var>)`
 
 **Purpose:** Applies a **per-target** `CXX_COMPILER_LAUNCHER` / `C_COMPILER_LAUNCHER` (and `CUDA_COMPILER_LAUNCHER` when CUDA is enabled) instead of globally overriding `CMAKE_*_COMPILER_LAUNCHER`.
 
@@ -73,15 +44,15 @@ If LLVM is missing or the toolchain is not registered, the module falls back to 
 
 ## `helper_macros.cmake`
 
-### `xsigma_module_create_filters(name)`
+### `xgraph_module_create_filters(name)`
 
 Recursively globs common source extensions under `CMAKE_CURRENT_SOURCE_DIR` and assigns **Visual Studio / Xcode `source_group`** paths derived from `name`, so IDE trees mirror directory layout. Computes a list of include-style paths (currently not applied via `include_directories` in the macro).
 
-### `xsigma_target_optional_icecc(target_name enable_var)`
+### `xgraph_target_optional_icecc(target_name enable_var)`
 
 If `enable_var` is true, sets C/C++ compiler launcher to **Icecream** (`icecc`) when found. Errors if the target does not exist.
 
-### `xsigma_module_remove_underscores(name_in name_out)`
+### `xgraph_module_remove_underscores(name_in name_out)`
 
 String transform: split on `_`, capitalize each segment’s first letter, concatenate, then force the **first character of the whole string to lowercase** (camelCase-style output in `name_out`).
 
@@ -89,9 +60,9 @@ String transform: split on `_`, capitalize each segment’s first letter, concat
 
 ## `lto.cmake`
 
-**API:** `xsigma_lto_compute_default`, `xsigma_target_apply_lto`, `xsigma_find_linker` — see the module header in `lto.cmake`.
+**API:** `xgraph_lto_compute_default`, `xgraph_target_apply_lto`, `xgraph_find_linker` — see the module header in `lto.cmake`.
 
-**Linker helper:** `xsigma_find_linker(<linker_choice> <target> [<PREFIX>_LTO_MODE])` with `linker_choice` = `default` or `mold` / `lld` / `gold` / `lld-link`. Chooses an **LTO-compatible** linker when LTO is on (e.g. `ld.lld` for Clang ThinLTO on Linux), and fast linkers when LTO is off. Windows **cl** / **clang-cl** use the MSVC link stack; **GNU Clang** uses `-fuse-ld=lld` like Unix.
+**Linker helper:** `xgraph_find_linker(<linker_choice> <target> [<PREFIX>_LTO_MODE])` with `linker_choice` = `default` or `mold` / `lld` / `gold` / `lld-link`. Chooses an **LTO-compatible** linker when LTO is on (e.g. `ld.lld` for Clang ThinLTO on Linux), and fast linkers when LTO is off. Windows **cl** / **clang-cl** use the MSVC link stack; **GNU Clang** uses `-fuse-ld=lld` like Unix.
 
 ---
 
@@ -112,7 +83,7 @@ Unsupported compilers get a warning only.
 
 ## `sanitize.cmake`
 
-**API:** `xsigma_configure_sanitizer(<MODULE_NAME>)`
+**API:** `xgraph_configure_sanitizer(<MODULE_NAME>)`
 
 **Expects:** Cache variables `<MODULE_NAME>_ENABLE_SANITIZER` and `<MODULE_NAME>_SANITIZER_TYPE` (e.g. `address`, `undefined`, `thread`, `memory`, `leak`), and an interface target named `<module_name>build` (lowercase module prefix + `build`), e.g. `loggingbuild` for `LOGGING`.
 
@@ -134,7 +105,7 @@ Adapted from smtk (Kitware).
 
 **API:**
 
-- `xsigma_target_clang_tidy(target_name enable_fix)` — sets `C_CLANG_TIDY` / `CXX_CLANG_TIDY`. If `enable_fix` is true, adds `-fix-errors -fix` and treats warnings as errors (`-warnings-as-errors=*`). **Fix mode rewrites sources.**
+- `xgraph_target_clang_tidy(target_name enable_fix)` — sets `C_CLANG_TIDY` / `CXX_CLANG_TIDY`. If `enable_fix` is true, adds `-fix-errors -fix` and treats warnings as errors (`-warnings-as-errors=*`). **Fix mode rewrites sources.**
 - `disable_clang_tidy_for_target(target_name)` — clears those properties.
 
 ---
@@ -152,8 +123,8 @@ Adapted from smtk (Kitware).
 
 **API:**
 
-- `xsigma_create_iwyu_wrapper(target_name lang [extra_args...])` — writes `${CMAKE_BINARY_DIR}/iwyu_wrapper_<target>_<lang>.cmake` that runs IWYU and appends stdout/stderr to `iwyu.log`.
-- `xsigma_apply_iwyu(target_name)` — skips ThirdParty-like source trees; sets `CXX_INCLUDE_WHAT_YOU_USE` / `C_INCLUDE_WHAT_YOU_USE` to `cmake -P` the wrapper scripts (adds MSVC/STL compatibility defines for CXX/C).
+- `xgraph_create_iwyu_wrapper(target_name lang [extra_args...])` — writes `${CMAKE_BINARY_DIR}/iwyu_wrapper_<target>_<lang>.cmake` that runs IWYU and appends stdout/stderr to `iwyu.log`.
+- `xgraph_apply_iwyu(target_name)` — skips ThirdParty-like source trees; sets `CXX_INCLUDE_WHAT_YOU_USE` / `C_INCLUDE_WHAT_YOU_USE` to `cmake -P` the wrapper scripts (adds MSVC/STL compatibility defines for CXX/C).
 
 ---
 
@@ -172,7 +143,7 @@ Adapted from smtk (Kitware).
 
 **`CMAKE_MEMORYCHECK_COMMAND_OPTIONS`:** memcheck with full leak info, origins, FD tracking, verbose output, XML + log under `${CMAKE_BINARY_DIR}/Testing/Temporary/`, error exit code 1, suppression generation, and optional **`Scripts/suppressions/valgrind_suppression.txt`** if it exists.
 
-**API:** `xsigma_apply_valgrind_timeouts()` — multiplies each registered test’s `TIMEOUT` in the current directory by `PROJECT_VALGRIND_TIMEOUT_MULTIPLIER`, or sets `CTEST_TEST_TIMEOUT` if unset. Call after tests are defined.
+**API:** `xgraph_apply_valgrind_timeouts()` — multiplies each registered test’s `TIMEOUT` in the current directory by `PROJECT_VALGRIND_TIMEOUT_MULTIPLIER`, or sets `CTEST_TEST_TIMEOUT` if unset. Call after tests are defined.
 
 **Running:** e.g. `ctest -T memcheck` (standard CMake workflow).
 
@@ -200,13 +171,12 @@ Emits a **WARNING** that enabling spell check can modify files; commit before bu
 
 Library `CMakeLists.txt` files generally:
 
-1. `include(cache)` early, then call `xsigma_target_apply_cache` per target.
-2. `include(lto)` and `xsigma_find_linker(...)` (same module as LTO) where linker choice is configured.
-3. Conditionally `include(coverage)`, `include(sanitize)` + `xsigma_configure_sanitizer`, `include(clang_tidy)`, `include(iwyu)`, `include(spell)`, `include(valgrind)` behind options.
-4. After tests exist, optionally `xsigma_apply_valgrind_timeouts()`.
+1. `include(cache)` early, then call `xgraph_target_apply_cache` per target.
+2. `include(lto)` and `xgraph_find_linker(...)` (same module as LTO) where linker choice is configured.
+3. Conditionally `include(coverage)`, `include(sanitize)` + `xgraph_configure_sanitizer`, `include(clang_tidy)`, `include(iwyu)`, `include(spell)`, `include(valgrind)` behind options.
+4. After tests exist, optionally `xgraph_apply_valgrind_timeouts()`.
 5. Optionally emit a **module CMake flag summary** (inline `message(...)` blocks at the end of the file).
 
-The root project includes `xcode_toolchain` before `project()`, and `include(summary)` plus `print_configuration_summary()` after all library subdirectories for the global report.
 
 ---
 

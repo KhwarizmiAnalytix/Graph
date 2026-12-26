@@ -76,7 +76,7 @@ else()
   file(MAKE_DIRECTORY "${IWYU_LOG_DIR}")
 
   # Set IWYU log file path — CACHE INTERNAL so it survives include_guard(GLOBAL)
-  # across all modules that call xsigma_apply_iwyu from their own scope.
+  # across all modules that call xgraph_apply_iwyu from their own scope.
   set(IWYU_LOG_FILE "${CMAKE_BINARY_DIR}/iwyu.log" CACHE INTERNAL
                                                          "IWYU log file path"
   )
@@ -170,7 +170,7 @@ endif()
 
 # Function to create IWYU wrapper script for enhanced logging. Optional ARGN
 # items are extra flags appended to IWYU args (e.g. per-language -D defines).
-function(xsigma_create_iwyu_wrapper target_name lang)
+function(xgraph_create_iwyu_wrapper target_name lang)
   set(WRAPPER_SCRIPT
       "${PROJECT_BINARY_DIR}/iwyu_wrapper_${target_name}_${lang}.cmake"
   )
@@ -230,7 +230,7 @@ endif()
 endfunction()
 
 # Function to apply IWYU to a target
-function(xsigma_apply_iwyu target_name)
+function(xgraph_apply_iwyu target_name)
   if(NOT IWYU_EXECUTABLE)
     return()
   endif()
@@ -259,11 +259,11 @@ function(xsigma_apply_iwyu target_name)
 
   # Generate per-target, per-language wrapper scripts that capture IWYU output
   # to iwyu.log
-  xsigma_create_iwyu_wrapper(
+  xgraph_create_iwyu_wrapper(
     ${target_name} CXX "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
     "-D_SILENCE_CXX17_ITERATOR_BASE_CLASS_DEPRECATION_WARNING"
   )
-  xsigma_create_iwyu_wrapper(
+  xgraph_create_iwyu_wrapper(
     ${target_name} C "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
   )
 

@@ -9,7 +9,11 @@
 
 [Documentation](docs/README.md) · [Issues](https://github.com/KhwarizmiAnalytix/XGraph/issues)
 
-Standalone C++20 XGraph library extracted from XSigma. Public target: `XGraph::XGraph`.
+XGraph is a standalone C++20 computational graph library for dependency
+discovery, parallel execution, incremental evaluation and reusable
+computational sessions. Existing functions become steps of a computation
+without being changed, if they read only their inputs and their results can be
+read from several threads at once. Public target: `XGraph::XGraph`.
 
 ```sh
 git submodule update --init --recursive
@@ -30,12 +34,10 @@ add_subdirectory(ThirdParty/XGraph)
 target_link_libraries(my_app PRIVATE XGraph::XGraph)
 ```
 
-Include its headers as `#include "graph_session.h"`. The namespace is `xgraph`.
+Include its headers as `#include "xgraph_session.h"`. The namespace is `xgraph`.
 
 The supported standalone build is CMake. XSigma maintains its Bazel overlays separately.
 Headers are in `include/`, sources in `src/` and tests in `Testing/`.
-
-GPU toolchains and optional numerical backends require their corresponding SDKs.
 
 ### Reproducing CI with the setup helper
 
@@ -60,7 +62,7 @@ Bazel CI uses the same action style and the options listed by
 `python Scripts/setup_bazel.py --help`, for example:
 
 ```sh
-python Scripts/setup_bazel.py build.test --target //Testing/... --compiler default --test-output errors
+python Scripts/setup_bazel.py build --target //:XGraph --compiler default
 ```
 
 ## Related projects

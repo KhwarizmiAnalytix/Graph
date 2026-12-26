@@ -18,28 +18,26 @@ add_executable(outside main.cpp)
 target_link_libraries(outside PRIVATE XGraph::XGraph)
 """
 
-PROGRAM = """#include "graph_builder.h"
-#include "graph_executor.h"
-#include "graph_session.h"
+PROGRAM = """#include "xgraph_builder.h"
+#include "xgraph_call.h"
+#include "xgraph_discovery.h"
+#include "xgraph_executor.h"
+#include "xgraph_session.h"
 
 int main()
 {
-    xgraph::graph_builder builder;
+    xgraph::xgraph_builder builder;
     const auto side = builder.add_input("side");
     const auto area = builder.add_node("area",
-        [](const auto& in)
-        {
-            const auto x = std::any_cast<double>(in[0]);
-            return std::any(x * x);
-        });
+        xgraph::call([](double x) { return x * x; }));
     builder.depends_on(area, side);
-    std::shared_ptr<xgraph::dependency_graph> g;
+    std::shared_ptr<xgraph::xgraph_dependency_graph> g;
     if (!builder.build(g).ok())
     {
         return 1;
     }
-    xgraph::graph_executor executor;
-    xgraph::graph_session  session(g, executor);
+    xgraph::xgraph_executor executor;
+    xgraph::xgraph_session  session(g, executor);
     session.set_input(side, 3.0);
     if (!session.evaluate({area}).ok())
     {

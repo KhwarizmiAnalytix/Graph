@@ -47,7 +47,7 @@ message(
 # enable_fix — pass the caller's XXX_ENABLE_FIX variable value as the second
 # argument. WARNING: fix mode modifies source files. Use with caution in version
 # control.
-function(xsigma_target_clang_tidy target_name enable_fix)
+function(xgraph_target_clang_tidy target_name enable_fix)
   set(XSIGMA_CLANG_TIDY_HEADER_FILTER
       "^${PROJECT_SOURCE_DIR}/(Library|Cmake|Tools|Examples)/.*"
   )
