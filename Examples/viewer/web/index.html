@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>XGraph viewer</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark">XG</span>
+        <div>
+          <h1>XGraph viewer</h1>
+          <p>Node dependencies and execution</p>
+        </div>
+      </div>
+      <div class="controls">
+        <label>
+          Graph
+          <select id="graph-select"></select>
+        </label>
+        <label>
+          Threads
+          <input id="threads" type="number" min="1" max="32" value="4" />
+        </label>
+        <label>
+          Slow motion
+          <input id="slow-ms" type="number" min="0" max="1000" step="10" value="80" />
+          <span>ms</span>
+        </label>
+        <label class="check">
+          <input id="fail" type="checkbox" />
+          Fail a node
+        </label>
+        <button id="evaluate" type="button">Evaluate</button>
+        <label class="file">
+          Open trace
+          <input id="trace-file" type="file" accept="application/json,.json" />
+        </label>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="canvas-panel">
+        <div class="panel-head">
+          <h2>Dependency graph</h2>
+          <p id="canvas-hint">Edges run from a dependency to the node that waits for it.</p>
+        </div>
+        <div id="canvas-wrap">
+          <svg id="canvas" role="img" aria-label="Dependency graph"></svg>
+        </div>
+        <div class="legend">
+          <span><i class="swatch input"></i>Input</span>
+          <span><i class="swatch idle"></i>Idle</span>
+          <span><i class="swatch cached"></i>Cached</span>
+          <span><i class="swatch ready"></i>Ready</span>
+          <span><i class="swatch running"></i>Running</span>
+          <span><i class="swatch succeeded"></i>Succeeded</span>
+          <span><i class="swatch failed"></i>Failed</span>
+          <span><i class="swatch skipped"></i>Skipped</span>
+        </div>
+      </section>
+
+      <aside class="side">
+        <section>
+          <h2>Graph</h2>
+          <dl id="graph-summary" class="facts"></dl>
+        </section>
+        <section>
+          <h2>Node</h2>
+          <p id="node-empty" class="muted">Select a node to inspect its dependencies, value and last run.</p>
+          <dl id="node-details" class="facts hidden"></dl>
+        </section>
+        <section>
+          <h2>Inputs</h2>
+          <div id="inputs" class="inputs"></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="timeline">
+      <button id="play" type="button">Play</button>
+      <input id="scrub" type="range" min="0" max="0" value="0" />
+      <span id="clock">0.00 ms</span>
+      <span id="run-status" class="muted">No run yet</span>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

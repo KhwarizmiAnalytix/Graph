@@ -1,0 +1,269 @@
+:root {
+  --bg: #10151c;
+  --panel: #18212c;
+  --panel-2: #1f2b38;
+  --line: #314152;
+  --text: #e7eef5;
+  --muted: #93a4b5;
+  --accent: #3cb4a0;
+  --input: #4f8fb8;
+  --idle: #5c6b7a;
+  --cached: #6d86a3;
+  --ready: #c9a227;
+  --running: #e0a100;
+  --ok: #2f9e6b;
+  --fail: #c44536;
+  --skip: #9a7b4f;
+  --shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+  font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: radial-gradient(circle at top left, #1a2836, var(--bg) 42%);
+  color: var(--text);
+}
+
+.topbar,
+.layout,
+.timeline {
+  width: min(1400px, calc(100% - 32px));
+  margin: 0 auto;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  align-items: center;
+  padding: 20px 0 12px;
+}
+
+.brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #08221d;
+  font-weight: 700;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.2rem;
+}
+
+.brand p,
+.muted,
+.panel-head p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: end;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+label.check,
+label.file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+button {
+  background: var(--accent);
+  color: #08221d;
+  border: 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  min-height: calc(100vh - 180px);
+}
+
+.canvas-panel,
+.side section,
+.timeline {
+  background: color-mix(in srgb, var(--panel) 92%, black);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+
+.canvas-panel {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 560px;
+}
+
+.panel-head,
+.legend,
+.side section,
+.timeline {
+  padding: 14px 16px;
+}
+
+#canvas-wrap {
+  overflow: auto;
+  min-height: 420px;
+}
+
+#canvas {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.swatch.input { background: var(--input); }
+.swatch.idle { background: var(--idle); }
+.swatch.cached { background: var(--cached); }
+.swatch.ready { background: var(--ready); }
+.swatch.running { background: var(--running); }
+.swatch.succeeded { background: var(--ok); }
+.swatch.failed { background: var(--fail); }
+.swatch.skipped { background: var(--skip); }
+
+.side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px 10px;
+  margin: 12px 0 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.hidden {
+  display: none;
+}
+
+.inputs {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.timeline {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  margin: 16px auto 24px;
+}
+
+#scrub {
+  width: 100%;
+}
+
+.node rect {
+  stroke-width: 2;
+  cursor: pointer;
+}
+
+.node.selected rect {
+  stroke: #f4f7fb;
+}
+
+.node text {
+  fill: var(--text);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.edge {
+  fill: none;
+  stroke: #6d8194;
+  stroke-width: 1.6;
+}
+
+.edge.active {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+
+@media (max-width: 980px) {
+  .layout,
+  .topbar,
+  .timeline {
+    width: calc(100% - 20px);
+  }
+
+  .layout,
+  .topbar {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+}

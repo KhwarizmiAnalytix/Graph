@@ -10,7 +10,12 @@ file(GLOB_RECURSE test_sources LIST_DIRECTORIES false
      "${CMAKE_CURRENT_SOURCE_DIR}/Test*.cpp"
 )
 
-add_executable(XGraphCxxTests ${test_sources})
+get_filename_component(
+  _xgraph_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE
+)
+set(_xgraph_trace_src "${_xgraph_root}/Examples/viewer/xgraph_trace.cpp")
+
+add_executable(XGraphCxxTests ${test_sources} "${_xgraph_trace_src}")
 
 target_compile_definitions(
   XGraphCxxTests PRIVATE XGRAPH_HAS_GTEST=1 XGRAPH_GOOGLE_TEST USE_GTEST
@@ -19,6 +24,9 @@ target_compile_definitions(
 
 target_link_libraries(
   XGraphCxxTests PRIVATE Gtest::gtest Gtest::gtest_main XGraph::XGraph
+)
+target_include_directories(
+  XGraphCxxTests PRIVATE "${_xgraph_root}/Examples/viewer"
 )
 
 set_target_properties(

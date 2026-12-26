@@ -38,6 +38,8 @@ Include its headers as `#include "xgraph_session.h"`. The namespace is `xgraph`.
 
 The supported standalone build is CMake. XSigma maintains its Bazel overlays separately.
 Headers are in `include/`, sources in `src/` and tests in `Testing/`.
+To inspect a graph and its execution, build the viewer with `--examples on` and
+follow [the graph viewer notes](docs/README.md#graph-viewer).
 
 ### Reproducing CI with the setup helper
 

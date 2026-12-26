@@ -210,6 +210,42 @@ XGraph computes no gradients. A backward pass can be written as ordinary nodes
 of the same graph, as [TestXGraphAad.cpp](../Testing/Cxx/TestXGraphAad.cpp)
 does.
 
+## Graph viewer
+
+The example in `Examples/viewer` draws a graph as node dependencies, records
+execution events and opens a local page with a details panel. It uses only the
+public API. Build the example, then start the page:
+
+```bash
+python3 Scripts/setup.py config.build --examples on --build-dir build
+python3 Examples/viewer/serve.py --binary build/bin/xgraph_viewer
+```
+
+The page can switch among the sample graphs, set inputs, evaluate and replay a
+run. Click a node to see its dependencies, successors, priority, value and
+timings.
+
+Any program can dump the same JSON for the viewer:
+
+```cpp
+xgraph_trace trace;
+trace.capture_graph(*graph);
+xgraph_executor_options options;
+options.on_node_event = trace.recorder();
+xgraph_executor executor(options);
+xgraph_session  session(graph, executor);
+trace.begin_run(1, {result});
+trace.end_run(session.evaluate({result}, {.run_id = 1}));
+trace.capture_session(session);
+trace.write("run.json");
+```
+
+```bash
+python3 Examples/viewer/serve.py --trace run.json
+```
+
+`xgraph_trace` lives in `Examples/viewer`, not in the installed library.
+
 ## Building and testing
 
 ```bash
