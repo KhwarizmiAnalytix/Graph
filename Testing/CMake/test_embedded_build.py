@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-"""Check that a host project can add Graph with add_subdirectory()."""
+"""Check that a host project can add XGraph with add_subdirectory()."""
 
 import shutil
 import subprocess
@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[2]
     (ROOT / "ThirdParty/Parallel/CMakeLists.txt").exists(), "Submodules are required"
 )
 class EmbeddedBuildTests(unittest.TestCase):
+    """Build host projects that add XGraph's source tree, and run them."""
+
     def run_command(self, *command: str) -> None:
         result = subprocess.run(
             command, capture_output=True, check=False, text=True, timeout=600
@@ -33,25 +35,22 @@ class EmbeddedBuildTests(unittest.TestCase):
             (host / "CMakeLists.txt").write_text(
                 "cmake_minimum_required(VERSION 3.22)\n"
                 "project(Host LANGUAGES CXX C)\n"
-                "set(GRAPH_ENABLE_TESTING OFF)\n"
-                # An LTO archive only links when ar matches the compiler, which
-                # is a property of the machine and not of Graph's CMake.
-                'set(PARALLEL_LTO_MODE off CACHE STRING "")\n'
-                f'add_subdirectory("{ROOT.as_posix()}" Graph)\n'
+                "set(XGRAPH_ENABLE_TESTING OFF)\n"
+                f'add_subdirectory("{ROOT.as_posix()}" XGraph)\n'
                 "add_executable(host main.cpp)\n"
-                "target_link_libraries(host PRIVATE Graph::Graph)\n"
+                "target_link_libraries(host PRIVATE XGraph::XGraph)\n"
             )
             (host / "main.cpp").write_text(
                 '#include "graph_builder.h"\n'
                 '#include "graph_executor.h"\n'
                 "int main()\n"
                 "{\n"
-                "    graph::graph_builder builder;\n"
+                "    xgraph::graph_builder builder;\n"
                 '    builder.add_node("node", [](const auto&)\n'
                 "        { return std::any(1); });\n"
-                "    std::shared_ptr<graph::dependency_graph> g;\n"
-                "    std::unordered_map<graph::node_id, std::any> results;\n"
-                "    graph::graph_executor executor;\n"
+                "    std::shared_ptr<xgraph::dependency_graph> g;\n"
+                "    std::unordered_map<xgraph::node_id, std::any> results;\n"
+                "    xgraph::graph_executor executor;\n"
                 "    const bool ok = builder.build(g).ok() &&\n"
                 "        executor.run(*g, results).ok();\n"
                 "    return ok ? 0 : 1;\n"
@@ -61,6 +60,66 @@ class EmbeddedBuildTests(unittest.TestCase):
             self.run_command("cmake", "--build", str(build))
             self.run_command(str(build / "host"))
             self.assertFalse((host / "Testing").exists())
+
+    def test_host_project_can_also_link_parallel(self) -> None:
+        """The task queue inside XGraph must not clash with the host's own."""
+        for shared in ("ON", "OFF"):
+            with (
+                self.subTest(shared=shared),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                host = Path(directory) / "host"
+                build = Path(directory) / "build"
+                host.mkdir()
+                (host / "CMakeLists.txt").write_text(
+                    "cmake_minimum_required(VERSION 3.24)\n"
+                    "project(Host VERSION 1.0 LANGUAGES CXX C)\n"
+                    "set(XGRAPH_ENABLE_TESTING OFF)\n"
+                    "set(PARALLEL_ENABLE_TESTING OFF)\n"
+                    "set(PARALLEL_ENABLE_BENCHMARK OFF)\n"
+                    # An LTO archive only links when ar matches the compiler,
+                    # which is a property of the machine and not of Parallel.
+                    'set(PARALLEL_LTO_MODE off CACHE STRING "")\n'
+                    f'add_subdirectory("{ROOT.as_posix()}/ThirdParty/Parallel" P)\n'
+                    f'add_subdirectory("{ROOT.as_posix()}" XGraph)\n'
+                    "add_executable(host main.cpp)\n"
+                    "target_link_libraries(\n"
+                    "  host PRIVATE Parallel::Parallel XGraph::XGraph)\n"
+                )
+                (host / "main.cpp").write_text(
+                    '#include "graph_builder.h"\n'
+                    '#include "graph_executor.h"\n'
+                    '#include "include/parallel.h"\n'
+                    "int main()\n"
+                    "{\n"
+                    "    threaded_callback_queue queue;\n"
+                    "    queue.set_number_of_threads(2);\n"
+                    "    auto two = queue.push([] { return 2; });\n"
+                    "    xgraph::graph_builder builder;\n"
+                    '    const auto id = builder.add_node("node",\n'
+                    "        [](const auto&) { return std::any(1); });\n"
+                    "    std::shared_ptr<xgraph::dependency_graph> g;\n"
+                    "    std::unordered_map<xgraph::node_id, std::any> results;\n"
+                    "    xgraph::graph_executor executor;\n"
+                    "    const bool ok = builder.build(g).ok() &&\n"
+                    "        executor.run(*g, results).ok() &&\n"
+                    "        std::any_cast<int>(results[id]) == 1 &&\n"
+                    "        queue.get(two) == 2;\n"
+                    "    return ok ? 0 : 1;\n"
+                    "}\n"
+                )
+                self.run_command(
+                    "cmake",
+                    "-S",
+                    str(host),
+                    "-B",
+                    str(build),
+                    "-G",
+                    "Ninja",
+                    f"-DBUILD_SHARED_LIBS={shared}",
+                )
+                self.run_command("cmake", "--build", str(build))
+                self.run_command(str(build / "host"))
 
 
 if __name__ == "__main__":

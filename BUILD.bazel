@@ -1,16 +1,14 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-# Standalone Graph library. Include root is the repository root; public headers live under
-# include/ (e.g. #include "common/graph_export.h", #include "graph_types.h"). Graph always
-# links Parallel (vendored as ThirdParty/Parallel, a plain subdirectory of this workspace —
-# see bazel/parallel.bzl); clients include <parallel.h>, resolved via the
-# -IThirdParty/Parallel/include copt in .bazelrc.
+# Standalone XGraph library: public headers in include/, sources in src/. Clients write
+# #include "graph_session.h". Parallel's task queue is compiled into XGraph, as in
+# src/CMakeLists.txt; clients neither need nor see it.
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_pkg//pkg:install.bzl", "pkg_install")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:pkg.bzl", "pkg_tar")
-load("//bazel:graph.bzl", "graph_copts", "graph_defines", "graph_linkopts")
+load("//bazel:xgraph.bzl", "xgraph_copts", "xgraph_defines", "xgraph_linkopts")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -19,7 +17,7 @@ package(default_visibility = ["//visibility:public"])
 # =============================================================================
 
 filegroup(
-    name = "graph_hdrs",
+    name = "xgraph_hdrs",
     srcs = glob(
         [
             "include/*.h",
@@ -30,66 +28,78 @@ filegroup(
 )
 
 filegroup(
-    name = "graph_srcs",
+    name = "xgraph_srcs",
     srcs = glob(
-        ["include/*.cpp"],
+        ["src/*.cpp"],
         allow_empty = True,
     ),
 )
 
+# The one part of Parallel that XGraph uses. ThirdParty/Parallel is not a package in this
+# workspace (see --deleted_packages in .bazelrc), so its files can be listed here.
+filegroup(
+    name = "parallel_queue_srcs",
+    srcs = [
+        "ThirdParty/Parallel/include/common/parallel_export.h",
+        "ThirdParty/Parallel/include/tools/threaded_callback_queue.h",
+        "ThirdParty/Parallel/src/tools/threaded_callback_queue.cpp",
+    ],
+)
+
 # =============================================================================
-# Graph implementation library
+# XGraph implementation library
 # =============================================================================
 
 cc_library(
-    name = "graph_lib",
-    srcs = [":graph_srcs"],
-    hdrs = [":graph_hdrs"],
-    copts = graph_copts(),
-    defines = graph_defines() + select({
-        "//bazel:shared_libs": ["GRAPH_SHARED_DEFINE"],
-        "//conditions:default": ["GRAPH_STATIC_DEFINE"],
+    name = "xgraph_lib",
+    srcs = [
+        ":xgraph_srcs",
+        ":parallel_queue_srcs",
+    ],
+    hdrs = [":xgraph_hdrs"],
+    copts = xgraph_copts() + ["-IThirdParty/Parallel"],
+    defines = xgraph_defines() + select({
+        "//bazel:shared_libs": ["XGRAPH_SHARED_DEFINE"],
+        "//conditions:default": ["XGRAPH_STATIC_DEFINE"],
     }),
-    local_defines = select({
-        "//bazel:shared_libs": ["GRAPH_BUILDING_DLL"],
+    # The embedded queue has a name of its own, so that a program can also link Parallel.
+    local_defines = [
+        "PARALLEL_STATIC_DEFINE",
+        "threaded_callback_queue=xgraph_threaded_callback_queue",
+    ] + select({
+        "//bazel:shared_libs": ["XGRAPH_BUILDING_DLL"],
         "//conditions:default": [],
     }),
-    # No includes attribute: the package is the workspace root, so Bazel's default
-    # -iquote <workspace_root> already resolves "common/..." headers.
-    # (includes = ["."] is rejected at the workspace root by Bazel 8+.)
-    linkopts = graph_linkopts(),
+    includes = ["include"],
+    linkopts = xgraph_linkopts(),
     linkstatic = select({
         "//bazel:shared_libs": False,
         "//conditions:default": True,
     }),
-    # Graph always links Parallel::Parallel (CMake: xsigma_add_parallel() in
-    # include/CMakeLists.txt). Parallel is pure third-party with no XSigma-library
-    # dependency of its own, so this keeps Graph's dependency footprint minimal.
-    deps = ["//ThirdParty/Parallel:Parallel"],
     alwayslink = False,
     visibility = ["//visibility:public"],
 )
 
 # =============================================================================
-# Public Graph target
+# Public XGraph target
 # =============================================================================
 
 cc_library(
-    name = "Graph",
-    deps = [":graph_lib"],
+    name = "XGraph",
+    deps = [":xgraph_lib"],
     visibility = ["//visibility:public"],
 )
 
 # =============================================================================
 # Install / export (bazel-side analogue of CMake's `install(TARGETS ...)` /
-# `install(DIRECTORY include/ DESTINATION include/Graph ...)` in
-# include/CMakeLists.txt). `bazel build //:graph_pkg_tar` produces a
+# `install(DIRECTORY include/ DESTINATION include/XGraph ...)` in
+# src/CMakeLists.txt). `bazel build //:xgraph_pkg_tar` produces a
 # relocatable tarball; `bazel run //:install -- --destdir=/some/prefix`
 # stages the same tree directly on disk.
 # =============================================================================
 
 pkg_files(
-    name = "graph_installed_hdrs",
+    name = "xgraph_installed_hdrs",
     srcs = glob(
         [
             "include/*.h",
@@ -97,28 +107,28 @@ pkg_files(
         ],
         allow_empty = True,
     ),
-    prefix = "include/Graph",
+    prefix = "include/XGraph",
     strip_prefix = strip_prefix.from_pkg("include"),
 )
 
 pkg_files(
-    name = "graph_installed_libs",
-    srcs = [":graph_lib"],
+    name = "xgraph_installed_libs",
+    srcs = [":xgraph_lib"],
     prefix = "lib",
 )
 
 pkg_tar(
-    name = "graph_pkg_tar",
+    name = "xgraph_pkg_tar",
     srcs = [
-        ":graph_installed_hdrs",
-        ":graph_installed_libs",
+        ":xgraph_installed_hdrs",
+        ":xgraph_installed_libs",
     ],
 )
 
 pkg_install(
     name = "install",
     srcs = [
-        ":graph_installed_hdrs",
-        ":graph_installed_libs",
+        ":xgraph_installed_hdrs",
+        ":xgraph_installed_libs",
     ],
 )

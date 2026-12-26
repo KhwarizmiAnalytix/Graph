@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 /*
- * Benchmark suite for the Graph module's executor: measures the per-run
+ * Benchmark suite for the XGraph module's executor: measures the per-run
  * overhead of graph_executor (thread-pool reuse, shared results, ready
  * propagation) on graph shapes a realistic caller would build.
  */
@@ -21,7 +21,7 @@
 #include "graph_session.h"
 #include "graph_types.h"
 
-namespace graph
+namespace xgraph
 {
 
 namespace
@@ -382,4 +382,4 @@ static void BM_Graph_Session_OneChangedInput(benchmark::State& state)
 }
 BENCHMARK(BM_Graph_Session_OneChangedInput);
 
-}  // namespace graph
+}  // namespace xgraph

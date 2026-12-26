@@ -1,10 +1,10 @@
-# Graph design and its use for instruments and markets
+# XGraph design and its use for instruments and markets
 
-This document explains how Graph works, how it compares with PyTorch, and how
+This document explains how XGraph works, how it compares with PyTorch, and how
 the Instruments and Market repositories should use it. The main guide is
 [README.md](README.md).
 
-**Graph should build the market and price trades in chunks. It should not hold
+**XGraph should build the market and price trades in chunks. It should not hold
 one node per trade.** Building curves is worth scheduling and caching. Pricing
 one trade from a prepared market usually costs less than running a node.
 
@@ -121,16 +121,16 @@ trade, another curve setup or a new valuation date.
 ## 3 Comparison with PyTorch
 
 The scheduler follows PyTorch's autograd engine. Freezing a graph and pruning it
-resembles `torch.fx`. Graph is a general task graph and computes no gradients.
+resembles `torch.fx`. XGraph is a general task graph and computes no gradients.
 
-| Graph | PyTorch equivalent |
+| XGraph | PyTorch equivalent |
 | --- | --- |
 | Input counters and a ready queue | The same mechanism in the autograd engine |
 | `resolve()` records an edge when a dependency is requested | Autograd records edges as operations are called |
 | `run_to` | `backward(inputs=...)` and `autograd.grad` |
 | `prune_to_sinks` on a frozen graph | Dead-code elimination in `torch.fx` |
 
-| Difference | Graph | PyTorch autograd |
+| Difference | XGraph | PyTorch autograd |
 | --- | --- | --- |
 | When the graph is recorded | Before any computation | During the forward pass, while values are computed |
 | What execution does | Computes values, from inputs to result | Computes gradients, from the result back to the inputs |
@@ -146,7 +146,7 @@ is closer to Dask or TensorFlow 1. This suits prices and scenarios, where the
 structure stays fixed while quotes change. Sensitivities need a backward pass,
 which section 4.6 describes.
 
-## 4 Instruments and markets on Graph
+## 4 Instruments and markets on XGraph
 
 ### 4.1 What already exists
 
@@ -157,11 +157,11 @@ swap_pricer -> accumulate -> request_set -> precompute -> price
 ```
 
 `request_set` already shares equal payment dates and observations between
-trades, so Graph does not need to repeat that work. Its `requirements()` lists
+trades, so XGraph does not need to repeat that work. Its `requirements()` lists
 the market keys a portfolio needs. `market_environment` holds the curve behind
 each key, but the caller must build every curve. Building them from their
 dependencies is the planned R2 step, `market_builder::discover`. That is the
-step Graph fits, and what the optional engine target in Instruments
+step XGraph fits, and what the optional engine target in Instruments
 (`engine/`) does.
 
 ### 4.2 Mapping
@@ -202,9 +202,9 @@ An early prototype priced a book of 2,000 swaps after one quote change:
 
 | Approach | Median time |
 | --- | ---: |
-| Graph, 100 trades per node | 116 µs |
+| XGraph, 100 trades per node | 116 µs |
 | Plain loop, one thread, full repricing | 198 µs |
-| Graph, one trade per node | 1,960 µs |
+| XGraph, one trade per node | 1,960 µs |
 
 With 100 trades per node the total differed from `portfolio::price` by 3e-8 on a
 PV of 29.4 million. With one trade per node it was identical. Changing a EURIBOR
@@ -245,10 +245,10 @@ Release build.
 
 | Repository | Owns |
 | --- | --- |
-| Graph | Discovery, scheduling and caching; no financial types |
-| Market | Curves, fixings and their adjoints; no dependency on Graph |
-| Instruments core | Pricers, requests and `precompute`; no dependency on Graph |
-| Instruments, optional engine target | Curve calibration, and the adapter that finds and builds the market on Graph |
+| XGraph | Discovery, scheduling and caching; no financial types |
+| Market | Curves, fixings and their adjoints; no dependency on XGraph |
+| Instruments core | Pricers, requests and `precompute`; no dependency on XGraph |
+| Instruments, optional engine target | Curve calibration, and the adapter that finds and builds the market on XGraph |
 
 `keyed_graph_builder` stores keys in hash maps. The engine wraps the market keys
 in a type of its own with a `std::hash`, so Instruments core needs no change.
@@ -277,7 +277,7 @@ in a type of its own with a `std::hash`, so Instruments core needs no change.
   any pricing type: the backward pass is ordinary nodes in the same graph, and a
   solver node is differentiated at its solution.
 
-## 5 State of Graph
+## 5 State of XGraph
 
 ### 5.1 Defects found and fixed
 
@@ -289,7 +289,7 @@ Each fix has a regression test that failed before it.
 | Discovery dropped the edge to a dependency that another consumer had resolved | Every consumer gets its edge |
 | A resolver that threw left its key in progress, and a retry reported a cycle | The key can be resolved again |
 | An exception while copying an input or a cached result ended the process | The node fails and its dependents are skipped |
-| `add_subdirectory(Graph)` failed to configure | A host project can embed Graph |
+| `add_subdirectory(XGraph)` failed to configure | A host project can embed XGraph |
 | A key whose hash threw while a resolution ended stopped the process | The exception reaches the caller of `resolve()` |
 
 The second fix changed `is_resolved()`. While a key is being resolved, it now
@@ -306,9 +306,6 @@ means "already a dependency of this key". Outside a resolution it still means
   on an executor.
 - Versions are frozen into the graph, so `run_incremental` needs another build to
   publish a new one. A session does not use versions.
-- `find_package(Graph)` fails unless Parallel is installed separately. The
-  exported target does not link Parallel, although `graph_executor.h` includes
-  `parallel.h`.
 
 ## 6 Next steps
 
@@ -324,8 +321,9 @@ suggest this order:
    valuation.
 4. **Return the Jacobian from calibration**, for sensitivities to quotes.
 
-The engine only builds against a Graph checkout. An installed Graph needs the
-packaging gap in section 5.2 closed first.
+The engine still uses the library's old name, Graph, so it builds only with commit
+`b85f5b5` or earlier. A copy moved to the new names passes its 16 tests against
+an XGraph checkout and against an installed XGraph.
 
 The operation catalog, planner and binding tables proposed in
 [README.md](README.md) are postponed. The session covers the immediate need with

@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # =============================================================================
-# Graph — shared Bazel compile/link helpers (standalone)
+# XGraph — shared Bazel compile/link helpers (standalone)
 # =============================================================================
 # Copy of XSigma's bazel/xsigma.bzl, trimmed to what this repo uses (the Enzyme
 # helpers are XSigma-only and intentionally omitted).
 # =============================================================================
 
 def xsigma_copts(cxx_std = "c++20", cstdlib_include = True):
-    """Returns common compiler options for Graph targets.
+    """Returns common compiler options for XGraph targets.
 
     Args:
         cxx_std: C++ standard to use (default: c++20, matches CMake default).
         cstdlib_include: Whether to force-include <cstdlib> on non-Windows (mirrors
-                 CMake's `target_compile_options(Graph PRIVATE -include cstdlib)`).
+                 CMake's `target_compile_options(XGraph PRIVATE -include cstdlib)`).
     """
     return select({
         "@platforms//os:windows": [
@@ -52,7 +52,7 @@ def xsigma_defines():
     })
 
 def xsigma_linkopts():
-    """Returns common linker options for Graph targets."""
+    """Returns common linker options for XGraph targets."""
     return select({
         "@platforms//os:windows": [],
         "@platforms//os:macos": [

@@ -13,13 +13,13 @@
 #include <utility>
 #include <vector>
 
-#include "GraphTest.h"
+#include "XGraphTest.h"
 #include "dependency_graph.h"
 #include "graph_executor.h"
 #include "graph_types.h"
 #include "keyed_graph_builder.h"
 
-using namespace graph;
+using namespace xgraph;
 
 // B depends on A purely because its resolve_fn calls ctx.resolve("A", ...)
 // -- no explicit depends_on() call is made by the caller.

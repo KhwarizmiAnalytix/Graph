@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-// Adjoint differentiation (reverse mode) expressed as a graph. Graph has no
+// Adjoint differentiation (reverse mode) expressed as a graph. XGraph has no
 // notion of a derivative: the backward pass is ordinary nodes that read the
 // forward ones. This is a demanding client of the library. Every forward value
 // is read again late in the run, every dependency is walked in both directions,
@@ -27,14 +27,14 @@
 #include <utility>
 #include <vector>
 
-#include "GraphTest.h"
+#include "XGraphTest.h"
 #include "dependency_graph.h"
 #include "graph_builder.h"
 #include "graph_executor.h"
 #include "graph_session.h"
 #include "graph_types.h"
 
-using namespace graph;
+using namespace xgraph;
 
 namespace
 {

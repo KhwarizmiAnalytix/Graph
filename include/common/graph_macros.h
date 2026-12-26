@@ -3,37 +3,37 @@
 
 #pragma once
 
-#ifndef GRAPH_PORTABLE_MACROS_INCLUDED_
-#define GRAPH_PORTABLE_MACROS_INCLUDED_
+#ifndef XGRAPH_PORTABLE_MACROS_INCLUDED_
+#define XGRAPH_PORTABLE_MACROS_INCLUDED_
 
 #if defined(_MSC_VER) && _MSC_VER < 1929
-#error GRAPH requires MSVC 19.29 or newer for C++20 support
+#error XGRAPH requires MSVC 19.29 or newer for C++20 support
 #endif
 
 #if !defined(__clang__) && defined(__GNUC__) && (__GNUC__ < 10)
-#error GRAPH requires GCC 10 or newer for C++20 support
+#error XGRAPH requires GCC 10 or newer for C++20 support
 #endif
 
 #if defined(__clang__) && (__clang_major__ < 11)
-#error GRAPH requires Clang 11 or newer for C++20 support
+#error XGRAPH requires Clang 11 or newer for C++20 support
 #endif
 
 #if defined(_MSC_VER)
-#define GRAPH_FORCE_INLINE __forceinline
+#define XGRAPH_FORCE_INLINE __forceinline
 #elif defined(__GNUC__) || defined(__clang__)
-#define GRAPH_FORCE_INLINE inline __attribute__((always_inline))
+#define XGRAPH_FORCE_INLINE inline __attribute__((always_inline))
 #else
-#define GRAPH_FORCE_INLINE inline
+#define XGRAPH_FORCE_INLINE inline
 #endif
 
 #if __cplusplus >= 201703L
-#define GRAPH_UNUSED [[maybe_unused]]
+#define XGRAPH_UNUSED [[maybe_unused]]
 #elif defined(__GNUC__) || defined(__clang__)
-#define GRAPH_UNUSED __attribute__((unused))
+#define XGRAPH_UNUSED __attribute__((unused))
 #elif defined(_MSC_VER)
-#define GRAPH_UNUSED __pragma(warning(suppress : 4100))
+#define XGRAPH_UNUSED __pragma(warning(suppress : 4100))
 #else
-#define GRAPH_UNUSED
+#define XGRAPH_UNUSED
 #endif
 
-#endif  // GRAPH_PORTABLE_MACROS_INCLUDED_
+#endif  // XGRAPH_PORTABLE_MACROS_INCLUDED_

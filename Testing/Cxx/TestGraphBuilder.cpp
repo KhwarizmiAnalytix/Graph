@@ -5,12 +5,12 @@
 #include <any>
 #include <memory>
 
-#include "GraphTest.h"
+#include "XGraphTest.h"
 #include "dependency_graph.h"
 #include "graph_builder.h"
 #include "graph_types.h"
 
-using namespace graph;
+using namespace xgraph;
 
 namespace
 {

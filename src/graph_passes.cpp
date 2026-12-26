@@ -8,7 +8,7 @@
 
 #include "graph_builder.h"
 
-namespace graph
+namespace xgraph
 {
 
 namespace graph_passes
@@ -135,4 +135,4 @@ std::shared_ptr<dependency_graph> prune_to_sinks(
 
 }  // namespace graph_passes
 
-}  // namespace graph
+}  // namespace xgraph

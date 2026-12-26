@@ -3,4 +3,4 @@
 
 #pragma once
 
-#include "GraphTest.h.in"
+#include "XGraphTest.h.in"

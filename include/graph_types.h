@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace graph
+namespace xgraph
 {
 
 /// Dense, sequentially-assigned identifier for a node within one graph_builder.
@@ -123,4 +123,4 @@ private:
     std::string                 message_;
 };
 
-}  // namespace graph
+}  // namespace xgraph

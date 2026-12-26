@@ -12,9 +12,16 @@
 #include <utility>
 
 #include "graph_passes.h"
+#include "include/tools/threaded_callback_queue.h"
 
-namespace graph
+namespace xgraph
 {
+
+/// The task queue of ThirdParty/Parallel. It is compiled into XGraph under a
+/// name of its own (see src/CMakeLists.txt).
+struct graph_executor::worker_pool : threaded_callback_queue
+{
+};
 
 namespace
 {
@@ -259,11 +266,13 @@ struct graph_executor::run_state
 };
 
 graph_executor::graph_executor(graph_executor_options options)
-    : options_(std::move(options)), queue_(std::make_unique<threaded_callback_queue>())
+    : options_(std::move(options)), queue_(std::make_unique<worker_pool>())
 {
     options_.number_of_threads = resolve_thread_count(options_.number_of_threads);
     queue_->set_number_of_threads(options_.number_of_threads);
 }
+
+graph_executor::~graph_executor() = default;
 
 graph_execution_status graph_executor::run(
     const dependency_graph& g, std::unordered_map<node_id, std::any>& out_results)
@@ -718,4 +727,4 @@ graph_execution_status graph_executor::execute(
     return state->status(is_cancelled());
 }
 
-}  // namespace graph
+}  // namespace xgraph

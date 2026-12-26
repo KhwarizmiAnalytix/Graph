@@ -11,14 +11,14 @@
 #include <utility>
 #include <vector>
 
-#include "GraphTest.h"
+#include "XGraphTest.h"
 #include "dependency_graph.h"
 #include "graph_builder.h"
 #include "graph_executor.h"
 #include "graph_types.h"
 #include "keyed_graph_builder.h"
 
-using namespace graph;
+using namespace xgraph;
 
 // A realistic quantitative-finance graph, traced lazily through
 // keyed_graph_builder the way a market-data stack resolves a curve's

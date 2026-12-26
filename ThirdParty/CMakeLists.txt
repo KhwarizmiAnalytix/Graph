@@ -1,5 +1,5 @@
 # =============================================================================
-# Graph Third-Party Dependency Management
+# XGraph Third-Party Dependency Management
 # =============================================================================
 # This file manages all third-party dependencies for XSigma, handling both bundled and
 # external (system-installed) libraries via the XSIGMA_ENABLE_EXTERNAL flag. The
@@ -829,54 +829,6 @@ function(xsigma_add_googletest)
 endfunction()
 
 # =============================================================================
-# Parallel — bundled via add_third_party_library (ThirdParty/Parallel submodule)
-#
-# Parallel is a pure third-party dependency (same treatment as Profiler):
-# XSigma sets no PARALLEL_ENABLE_* feature flags anywhere outside this file,
-# never fans coverage/sanitizer/clang-tidy/IWYU/spell/C++-standard into it, and
-# exposes no setup.py --project.parallel switch for it. Tests and examples
-# build only from the standalone Parallel repo. The backend selector
-# (PARALLEL_BACKEND) remains a user-facing XSigma flag — consumed by
-# Parallel's own CMakeLists when the subproject configures. TBB/OpenMP are
-# resolved by Parallel's own finder modules (Cmake/ inside the submodule).
-# Called by consuming libraries (Graph) before their
-# if(TARGET Parallel::Parallel) checks — idempotent.
+# Parallel — ThirdParty/Parallel submodule. It is not a target of its own:
+# src/CMakeLists.txt compiles its task queue into XGraph.
 # =============================================================================
-function(xsigma_add_parallel)
-    if(TARGET Parallel::Parallel)
-        return()
-    endif()
-    set(_parallel_src "${XSIGMA_THIRDPARTY_DIR}/Parallel")
-    if(NOT EXISTS "${_parallel_src}/CMakeLists.txt")
-        message(FATAL_ERROR "ThirdParty/Parallel is missing. Initialize the submodule:\n"
-                            "  git submodule update --init ThirdParty/Parallel")
-    endif()
-    set(PARALLEL_ENABLE_TESTING OFF CACHE BOOL "Parallel tests build only standalone" FORCE)
-    set(PARALLEL_ENABLE_EXAMPLES OFF CACHE BOOL "Parallel examples build only standalone" FORCE)
-    # Parallel stamps its package files with PROJECT_VERSION even as a
-    # subproject, and fails if the host project() has no VERSION. The value is
-    # local to this function.
-    if(NOT PROJECT_VERSION)
-        set(PROJECT_VERSION "1.0.0")
-    endif()
-    add_third_party_library(
-        parallel
-        SOURCE_DIR "${_parallel_src}"
-        BINARY_DIR "${CMAKE_BINARY_DIR}/ThirdParty/Parallel"
-        EXTERNAL_NAME Parallel
-        EXCLUDE_FROM_ALL
-        AUTO_ADD_TO_DEPENDENCIES OFF
-    )
-    # Parallel's CMake exposes the repo root (`<include/parallel.h>`). Add the
-    # nested include/ directory so XSigma clients can include `<parallel.h>`,
-    # matching Profiler's `<profiler.h>`. Do not edit the submodule.
-    if(TARGET Parallel)
-        target_include_directories(
-            Parallel PUBLIC $<BUILD_INTERFACE:${_parallel_src}/include>
-        )
-        if(WIN32)
-            target_compile_definitions(Parallel PUBLIC NOMINMAX)
-        endif()
-    endif()
-endfunction()
-

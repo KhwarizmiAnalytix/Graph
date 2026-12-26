@@ -8,7 +8,7 @@
 #include <numeric>
 #include <queue>
 
-namespace graph
+namespace xgraph
 {
 
 node_id graph_builder::add_node(std::string name, node_work work)
@@ -170,4 +170,4 @@ graph_status graph_builder::build(std::shared_ptr<dependency_graph>& out) const
     return graph_status::success();
 }
 
-}  // namespace graph
+}  // namespace xgraph

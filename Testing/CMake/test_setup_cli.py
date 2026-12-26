@@ -150,14 +150,14 @@ class SetupCliTests(unittest.TestCase):
             )
             self.assertIn("-DCMAKE_PREFIX_PATH=C:/SDK Folder;D:/Other", command)
             self.assertIn("-DCMAKE_BUILD_TYPE=Release", command)
-            self.assertIn("-DGRAPH_ENABLE_BENCHMARK=OFF", command)
+            self.assertIn("-DXGRAPH_ENABLE_BENCHMARK=OFF", command)
 
     def test_raw_build_tool_arguments_are_rejected(self) -> None:
         for arguments in (
             ["cmake", "--install", "build"],
             ["ctest", "--test-dir", "build"],
             ["config", "--", "-DCMAKE_BUILD_TYPE=Release"],
-            ["config", "-DGRAPH_ENABLE_TESTING=ON"],
+            ["config", "-DXGRAPH_ENABLE_TESTING=ON"],
             ["config", "--unknown-option=ON"],
         ):
             with (
@@ -290,28 +290,13 @@ class SetupCliTests(unittest.TestCase):
 
     def test_cache_backend_when_ci_requires_it(self) -> None:
         values, _ = self.flags("config.buildcache.icecc")
-        prefix = ROOT.name.upper()
-        self.assertEqual(values[prefix + "_CACHE_BACKEND"], "buildcache")
-        self.assertEqual(values[prefix + "_ENABLE_CACHE"], "ON")
-        self.assertEqual(values[prefix + "_ENABLE_ICECC"], "ON")
+        self.assertEqual(values["XGRAPH_CACHE_BACKEND"], "buildcache")
+        self.assertEqual(values["XGRAPH_ENABLE_CACHE"], "ON")
+        self.assertEqual(values["XGRAPH_ENABLE_ICECC"], "ON")
 
     def test_combined_sanitizers_are_not_lost(self) -> None:
-        if ROOT.name in ("Numericals", "Solvers"):
-            self.skipTest(
-                "These projects have a single combined-sanitizer CMake switch"
-            )
         values, _ = self.flags("config", "--sanitizer.address", "--sanitizer.undefined")
-        name = (
-            "PROFILER_SANITIZER"
-            if ROOT.name == "Profiler"
-            else (
-                {"random": "RANDOM", "LinearAlgebra": "LINALG"}.get(
-                    ROOT.name, ROOT.name.upper()
-                )
-            )
-            + "_SANITIZER_TYPE"
-        )
-        self.assertEqual(values[name], "address,undefined")
+        self.assertEqual(values["XGRAPH_SANITIZER_TYPE"], "address,undefined")
 
     def test_cache_verification_requires_real_hits(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

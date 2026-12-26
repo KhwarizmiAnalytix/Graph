@@ -4,6 +4,7 @@
 #pragma once
 
 #include <any>
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -14,16 +15,11 @@
 #include <unordered_map>
 #include <vector>
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <parallel.h>
-
 #include "common/graph_export.h"
 #include "dependency_graph.h"
 #include "graph_types.h"
 
-namespace graph
+namespace xgraph
 {
 
 /// Configuration for graph_executor.
@@ -80,16 +76,17 @@ struct graph_executor_options
  * concurrently from multiple threads. Running two distinct executors, or
  * two distinct graphs on two executors, concurrently is fine.
  */
-class GRAPH_VISIBILITY graph_executor
+class XGRAPH_VISIBILITY graph_executor
 {
 public:
-    GRAPH_API explicit graph_executor(graph_executor_options options = {});
+    XGRAPH_API explicit graph_executor(graph_executor_options options = {});
+    XGRAPH_API ~graph_executor();
 
     /// Runs every node of `g` to completion. `out_results` receives one
     /// entry per node (a default-constructed, empty std::any for any node
     /// skipped due to an upstream failure or a cancellation). Blocks until
     /// the whole graph has finished (or been cancelled).
-    GRAPH_API graph_execution_status run(
+    XGRAPH_API graph_execution_status run(
         const dependency_graph& g, std::unordered_map<node_id, std::any>& out_results);
 
     /**
@@ -105,9 +102,9 @@ public:
      *
      * Returns a failure status if any sink id is out of range.
      */
-    GRAPH_API graph_execution_status run_to(const dependency_graph& g,
-        const std::vector<node_id>&                                 sinks,
-        std::unordered_map<node_id, std::any>&                      out_results);
+    XGRAPH_API graph_execution_status run_to(const dependency_graph& g,
+        const std::vector<node_id>&                                  sinks,
+        std::unordered_map<node_id, std::any>&                       out_results);
 
     /**
      * @brief Recomputes only the nodes whose version stamp moved since a
@@ -142,9 +139,9 @@ public:
      * against the new graph's ids. Stamp versions starting at 1: version 0
      * means "unstamped" and never triggers a version-based recompute.
      */
-    GRAPH_API graph_execution_status run_incremental(const dependency_graph& g,
-        const std::vector<std::uint64_t>&                                    baseline_versions,
-        std::unordered_map<node_id, std::any>&                               in_out_cache);
+    XGRAPH_API graph_execution_status run_incremental(const dependency_graph& g,
+        const std::vector<std::uint64_t>&                                     baseline_versions,
+        std::unordered_map<node_id, std::any>&                                in_out_cache);
 
     /**
      * @brief Starts a run without blocking; returns a future for its status.
@@ -155,13 +152,13 @@ public:
      * skipped, in-flight nodes finish, and the returned status is
      * graph_execution_status_code::cancelled.
      */
-    GRAPH_API std::future<graph_execution_status> run_async(
+    XGRAPH_API std::future<graph_execution_status> run_async(
         const dependency_graph& g, std::unordered_map<node_id, std::any>& out_results);
 
     /// Requests cancellation of the in-flight run_async(), if any. Nodes
     /// not yet started are skipped; in-flight nodes run to completion.
     /// No effect if no run is in flight.
-    GRAPH_API void cancel();
+    XGRAPH_API void cancel();
 
 private:
     friend class graph_session;
@@ -186,8 +183,10 @@ private:
 
     // Persistent worker pool. Declared after options_ so it is destroyed
     // first (its destructor joins the worker threads before options_ and
-    // any state the hooks might reference is torn down).
-    std::unique_ptr<threaded_callback_queue> queue_;
+    // any state the hooks might reference is torn down). Its type stays in
+    // graph_executor.cpp, so that no consumer needs Parallel.
+    struct worker_pool;
+    std::unique_ptr<worker_pool> queue_;
 
     // Cancellation flag for the in-flight run_async(), if any. Replaced on
     // each run_async() call.
@@ -195,4 +194,4 @@ private:
     std::mutex                         cancel_mutex_;
 };
 
-}  // namespace graph
+}  // namespace xgraph

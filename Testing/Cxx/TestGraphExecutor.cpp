@@ -15,13 +15,13 @@
 #include <utility>
 #include <vector>
 
-#include "GraphTest.h"
+#include "XGraphTest.h"
 #include "dependency_graph.h"
 #include "graph_builder.h"
 #include "graph_executor.h"
 #include "graph_types.h"
 
-using namespace graph;
+using namespace xgraph;
 
 // Diamond graph: A produces 2, B = A*10, C = A*100, D = B + C.
 // Exercises both the fan-out (B and C both depend on A) and fan-in (D

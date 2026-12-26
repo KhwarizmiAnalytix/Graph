@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace graph
+namespace xgraph
 {
 
 graph_session::graph_session(std::shared_ptr<const dependency_graph> g, graph_executor& executor)
@@ -85,4 +85,4 @@ const std::any* graph_session::result(node_id id) const
     return id < values_.size() ? values_[id].get() : nullptr;
 }
 
-}  // namespace graph
+}  // namespace xgraph

@@ -10,7 +10,7 @@
 #include "common/graph_export.h"
 #include "graph_types.h"
 
-namespace graph
+namespace xgraph
 {
 
 class graph_builder;
@@ -37,7 +37,7 @@ class graph_builder;
  * The two layouts are built from the same edge list and always agree; the
  * CSR is derived, never authoritative.
  */
-class GRAPH_VISIBILITY dependency_graph
+class XGRAPH_VISIBILITY dependency_graph
 {
 public:
     struct node
@@ -158,4 +158,4 @@ private:
     std::vector<std::uint64_t> version_;
 };
 
-}  // namespace graph
+}  // namespace xgraph

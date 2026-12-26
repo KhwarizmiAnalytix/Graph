@@ -11,7 +11,7 @@
 #include "dependency_graph.h"
 #include "graph_types.h"
 
-namespace graph
+namespace xgraph
 {
 
 /**
@@ -36,7 +36,7 @@ namespace graph_passes
  * reachability set: nodes not marked are dead with respect to the
  * requested outputs and can be skipped or dropped.
  */
-GRAPH_API std::vector<char> ancestor_set(
+XGRAPH_API std::vector<char> ancestor_set(
     const dependency_graph& g, const std::vector<node_id>& sinks);
 
 /**
@@ -48,7 +48,7 @@ GRAPH_API std::vector<char> ancestor_set(
  * released once this many of its consumers have read it. Nodes not in
  * `scheduled` get 0.
  */
-GRAPH_API std::vector<std::uint32_t> consumer_counts(
+XGRAPH_API std::vector<std::uint32_t> consumer_counts(
     const dependency_graph& g, const std::vector<char>& scheduled);
 
 /**
@@ -65,7 +65,7 @@ GRAPH_API std::vector<std::uint32_t> consumer_counts(
  * Returns nullptr (and leaves old_to_new empty) if any sink id is out
  * of range.
  */
-GRAPH_API std::shared_ptr<dependency_graph> prune_to_sinks(
+XGRAPH_API std::shared_ptr<dependency_graph> prune_to_sinks(
     const dependency_graph& g, const std::vector<node_id>& sinks, std::vector<node_id>& old_to_new);
 
 /// Sentinel for old_to_new entries of dropped nodes.
@@ -73,4 +73,4 @@ inline constexpr node_id npos = static_cast<node_id>(-1);
 
 }  // namespace graph_passes
 
-}  // namespace graph
+}  // namespace xgraph

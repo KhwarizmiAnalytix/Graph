@@ -239,12 +239,12 @@ if(MSVC)
   # invocations, even with /FS. Embed debug info in each object instead.
   # Normalize legacy CMake defaults as well as CMP0141's target default.
   set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT Embedded)
-  set(_graph_debug_configs Debug Release RelWithDebInfo MinSizeRel
-                           ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE}
+  set(_xgraph_debug_configs Debug Release RelWithDebInfo MinSizeRel
+                            ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE}
   )
-  list(REMOVE_DUPLICATES _graph_debug_configs)
+  list(REMOVE_DUPLICATES _xgraph_debug_configs)
   foreach(_language C CXX)
-    foreach(_config IN LISTS _graph_debug_configs)
+    foreach(_config IN LISTS _xgraph_debug_configs)
       string(TOUPPER "${_config}" _config_upper)
       set(_flags_var "CMAKE_${_language}_FLAGS_${_config_upper}")
       string(REGEX REPLACE "(^|[ \t])[-/]Z[iI]([ \t]|$)" "\\1/Z7\\2"

@@ -8,7 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "GraphTest.h"
+#include "XGraphTest.h"
 #include "dependency_graph.h"
 #include "graph_builder.h"
 #include "graph_executor.h"
@@ -16,7 +16,7 @@
 #include "graph_types.h"
 #include "keyed_graph_builder.h"
 
-using namespace graph;
+using namespace xgraph;
 
 namespace
 {

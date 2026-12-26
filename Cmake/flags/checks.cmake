@@ -188,7 +188,7 @@ endif()
 include(CheckCXXSourceCompiles)
 
 # C++20 features validation (cached)
-set(_graph_saved_required_flags "${CMAKE_REQUIRED_FLAGS}")
+set(_xgraph_saved_required_flags "${CMAKE_REQUIRED_FLAGS}")
 if(MSVC)
   set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} /Zc:__cplusplus /std:c++20")
 else()
@@ -248,8 +248,8 @@ if(NOT DEFINED TEMP_CXX20_FEATURES_VALIDATED)
     TEMP_HAS_STD_CONCEPTS
   )
 
-  set(CMAKE_REQUIRED_FLAGS "${_graph_saved_required_flags}")
-  unset(_graph_saved_required_flags)
+  set(CMAKE_REQUIRED_FLAGS "${_xgraph_saved_required_flags}")
+  unset(_xgraph_saved_required_flags)
 
   if(NOT TEMP_HAS_STRUCTURED_BINDINGS
      OR NOT TEMP_HAS_IF_CONSTEXPR
@@ -257,7 +257,7 @@ if(NOT DEFINED TEMP_CXX20_FEATURES_VALIDATED)
      OR NOT TEMP_HAS_STD_CONCEPTS
   )
     message(
-      FATAL_ERROR "Graph requires C++20 compiler and standard library features"
+      FATAL_ERROR "XGraph requires C++20 compiler and standard library features"
     )
   endif()
 

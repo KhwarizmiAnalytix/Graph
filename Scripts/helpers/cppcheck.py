@@ -11,10 +11,9 @@ import subprocess
 from dataclasses import dataclass
 from typing import Optional
 
-# Source directories that make up the Graph library (mirrors
-# include/CMakeLists.txt's file(GLOB_RECURSE ...) root: include/**/*.cpp,
-# minus Testing/ and ThirdParty/).
-_SOURCE_DIRS = ["include"]
+# Directories that make up the XGraph library: public headers and sources
+# (mirrors the file(GLOB_RECURSE ...) calls in src/CMakeLists.txt).
+_SOURCE_DIRS = ["include", "src"]
 
 
 @dataclass

@@ -1,7 +1,7 @@
-**Graph: current implementation and portfolio pricing direction**
+**XGraph: current implementation and portfolio pricing direction**
 
-Checked against the source on 2026-09-10, including Graph changes through
-`0de50ad3`. This is the canonical Graph guide. It consolidates the previous
+Checked against the source on 2026-09-10, including XGraph changes through
+`0de50ad3`. This is the canonical XGraph guide. It consolidates the previous
 incremental-evaluation and portfolio-pricing reviews. Source links below are
 the implementation authority. The evaluation session is implemented (see
 "Evaluation session"). Separating graph topology from node discovery and
@@ -15,21 +15,21 @@ construction, simulation, trade pricing, and portfolio aggregation still need
 domain adapters.
 
 For the order of discovery and execution, a comparison with PyTorch, and how
-Instruments and Market should use Graph, see
-[Graph design and its use for instruments and markets](design-and-pricing-integration.md).
+Instruments and Market should use XGraph, see
+[XGraph design and its use for instruments and markets](design-and-pricing-integration.md).
 
 **Source map**
 
 | File | Responsibility |
 | --- | --- |
 | [graph_types.h](../include/graph_types.h) | Dense `node_id`, type-erased `node_work`, build and execution statuses |
-| [graph_builder.h](../include/graph_builder.h), [implementation](../include/graph_builder.cpp) | Register nodes, ordered edges and versions; validate and freeze topology |
+| [graph_builder.h](../include/graph_builder.h), [implementation](../src/graph_builder.cpp) | Register nodes, ordered edges and versions; validate and freeze topology |
 | [dependency_graph.h](../include/dependency_graph.h) | Frozen nodes, topological order, adjacency, priorities and versions |
 | [keyed_graph_builder.h](../include/keyed_graph_builder.h) | Recursive key resolution, memoization and iterative dependency discovery |
-| [graph_executor.h](../include/graph_executor.h), [implementation](../include/graph_executor.cpp) | Persistent worker pool, scheduling, results, failures and cancellation |
-| [graph_session.h](../include/graph_session.h), [implementation](../include/graph_session.cpp) | Input values and results of one graph, targeted recomputation and scenario copies |
-| [graph_passes.h](../include/graph_passes.h), [implementation](../include/graph_passes.cpp) | Ancestor selection, consumer counts and graph pruning |
-| [parallel.h](../ThirdParty/Parallel/include/parallel.h) | Parallel public API used by the executor (`<parallel.h>`) |
+| [graph_executor.h](../include/graph_executor.h), [implementation](../src/graph_executor.cpp) | Persistent worker pool, scheduling, results, failures and cancellation |
+| [graph_session.h](../include/graph_session.h), [implementation](../src/graph_session.cpp) | Input values and results of one graph, targeted recomputation and scenario copies |
+| [graph_passes.h](../include/graph_passes.h), [implementation](../src/graph_passes.cpp) | Ancestor selection, consumer counts and graph pruning |
+| [threaded_callback_queue.h](../ThirdParty/Parallel/include/tools/threaded_callback_queue.h) | Parallel's task queue, compiled into XGraph for the executor's threads |
 | [Testing/Cxx](../Testing/Cxx) | Unit tests, synthetic benchmarks and toy market-data examples |
 
 **Build and test**
@@ -43,18 +43,17 @@ python3 setup.py config.build.test.ninja.clang.release
 
 For an existing configuration, omit `config` and keep the other tokens.
 `python3 setup.py --help` lists the options. Common analysis and build switches
-use the `GRAPH_` prefix.
+use the `XGRAPH_` prefix.
 
-Graph links `Parallel::Parallel`, and its workers use Parallel's standard-thread
-callback queue even when another Parallel backend is selected. It depends on no
-other library.
+The executor's threads come from Parallel's task queue, which is compiled into
+XGraph. Consumers need no other library. The embedded queue has a name of its own,
+so a program can also link Parallel itself.
 
-CMake consumers that embed Graph link `Graph::Graph`. For Bazel, the public
-target is `//:Graph`; this repository has no Bazel test target.
+CMake consumers link `XGraph::XGraph`, whether they embed XGraph or install it. For
+Bazel, the public target is `//:XGraph`; this repository has no Bazel test target.
 
-Graph requires C++20 or newer. CMake accepts `GRAPH_CXX_STANDARD=20` or `23`, and
-the exported target passes the requirement on to consumers. Installed packages
-have an unresolved defect described below.
+XGraph requires C++20 or newer. CMake accepts `XGRAPH_CXX_STANDARD=20` or `23`, and
+the exported target passes the requirement on to consumers.
 
 Tests are built by default and benchmarks are not. The helper's `benchmark` token
 enables the `benchmark_graph_graphexecutor` target. It needs testing enabled too.
@@ -93,7 +92,7 @@ struct curve
 
 int main()
 {
-    graph::graph_builder builder;
+    xgraph::graph_builder builder;
     const auto curve_id = builder.add_node(
         "curve", [](const std::vector<std::any>&) -> std::any
         { return std::make_shared<const curve>(curve{0.95}); });
@@ -107,13 +106,13 @@ int main()
     builder.depends_on(price_id, curve_id);
     builder.with_node_version(curve_id, 1);
 
-    std::shared_ptr<graph::dependency_graph> g;
+    std::shared_ptr<xgraph::dependency_graph> g;
     if (!builder.build(g).ok())
     {
         return 1;
     }
-    graph::graph_executor executor(graph::graph_executor_options{2});
-    std::unordered_map<graph::node_id, std::any> results;
+    xgraph::graph_executor executor(xgraph::graph_executor_options{2});
+    std::unordered_map<xgraph::node_id, std::any> results;
     const auto status = executor.run_to(*g, {price_id}, results);
     if (!status.ok())
     {
@@ -274,13 +273,12 @@ intended pricing framework; documented gaps are distinguished from defects.
 | --- | --- | --- |
 | P2 gap: allocation failure | Recording a failed node allocates an empty result, so running out of memory there still escapes the worker. | Preallocate the failure result; define allocation-failure behavior. |
 | P2 behavior: nested runs | A node whose work calls `run()` on its own executor waits for workers that its own run occupies, and hangs. | Use a separate executor inside a node, or reject the nested call. |
-| P1 integration hazard: cache identity | [Dirty seeding](../include/graph_executor.cpp) checks stamps and presence only. With the same IDs/stamps but a changed dependency, a probe returned incremental 10 versus full 20, with incremental success. | Own results with semantic identity, recipe/context identity and consumed dependency revisions, or explicitly invalidate incompatible caches. |
+| P1 integration hazard: cache identity | [Dirty seeding](../src/graph_executor.cpp) checks stamps and presence only. With the same IDs/stamps but a changed dependency, a probe returned incremental 10 versus full 20, with incremental success. | Own results with semantic identity, recipe/context identity and consumed dependency revisions, or explicitly invalidate incompatible caches. |
 | P2 gap: concurrent requests | Concurrent runs on one executor are unsupported, so sessions on one executor evaluate one after the other. | Shared in-flight computations, if measurements justify them. |
 | P2 behavior: payload copies | Four consumers produced four copies of a vector-bearing payload; one unchanged cached payload was copied again. A session does not copy cached payloads, but still copies the inputs of the nodes it runs. | Immutable shared result handles; measure copied bytes and live memory. |
 | P2 behavior: conservative invalidation | A quote change with an exactly unchanged intermediate output still recomputed the price. | Distinguish validation from output change if strict unchanged-output reuse is required. |
-| P2 packaging defect | `find_package(Graph)` fails unless Parallel is installed separately: the exported target does not link it, although `graph_executor.h` includes `parallel.h`. | Export or find Parallel, and test an installed consumer. |
-| P2 scale boundary | [CSR packing](../include/graph_builder.cpp) narrows IDs and offsets to 32 bits without checking node/total-edge bounds. | Validate representable sizes before packing; no multi-billion-edge reproduction was attempted. |
-| Build compatibility | Graph requires C++20 or newer. | CMake and the exported target enforce the requirement. |
+| P2 scale boundary | [CSR packing](../src/graph_builder.cpp) narrows IDs and offsets to 32 bits without checking node/total-edge bounds. | Validate representable sizes before packing; no multi-billion-edge reproduction was attempted. |
+| Build compatibility | XGraph requires C++20 or newer. | CMake and the exported target enforce the requirement. |
 
 The current benchmarks exercise small integer DAGs. They do not establish
 large-portfolio throughput, bounded simulation memory, or calibration cost
@@ -323,7 +321,7 @@ but its ownership and interfaces still couple these responsibilities:
 | Frozen topology owns callables | [dependency_graph::node](../include/dependency_graph.h) contains `work_` alongside edges. | A graph node holds structural data; an operation catalog owns functions and bindings retain the selected implementations. |
 | A resolver discovers edges and creates work | [resolver_fn](../include/keyed_graph_builder.h) receives the builder and produces `node_work`. | Discovery returns a dependency description; only the planner records edges and selects bindings. |
 | Discovery observes global construction state | [discover_fn](../include/keyed_graph_builder.h) receives the keyed builder and may use `is_resolved()`. | Discovery uses immutable specifications/configuration and declares complete dependencies regardless of graph/cache availability. |
-| The scheduler directly calls graph-owned work | [execute_node](../include/graph_executor.cpp) invokes `g.node_at(id).work_(inputs)`. | The scheduler dispatches a ready node through its validated binding; invocation and result adaptation have a separate boundary. |
+| The scheduler directly calls graph-owned work | [execute_node](../src/graph_executor.cpp) invokes `g.node_at(id).work_(inputs)`. | The scheduler dispatches a ready node through its validated binding; invocation and result adaptation have a separate boundary. |
 
 The existing `build_fn` constructs a callable; it does not perform the node's
 numerical computation. Splitting `discover_fn` from `build_fn` is a useful
@@ -362,7 +360,7 @@ flowchart LR
     D --> E[Evaluation session and results]
 ```
 
-Graph core interfaces must not include Models, curve, surface or trade headers.
+XGraph core interfaces must not include Models, curve, surface or trade headers.
 Domain adapters depend on generic graph/planning contracts and domain
 libraries; the application assembles their registrations. One operation
 definition can serve many nodes with different immutable specifications.
@@ -578,20 +576,17 @@ new graph APIs, callable registry, planner or runtime behavior.
 On 2026-09-10, `python3 setup.py build.test.ninja.clangtidy --project.graph`
 passed in the existing macOS arm64 Release/C++20 configuration. All four
 configured CTest entries passed: Profiler, Parallel, the Parallel benchmark
-and Graph. Graph reported 41 tests across five suites. This build reused
-unchanged Graph objects; it did not force a fresh clang-tidy run on them.
+and XGraph. XGraph reported 41 tests across five suites. This build reused
+unchanged XGraph objects; it did not force a fresh clang-tidy run on them.
 No new sanitizer or Bazel run accompanied that review.
 
 The defect/behavior observations above came from temporary executable probes
 and an installed-layout compilation probe during the same review. They are
-review evidence, not committed regression tests. The existing Graph tests
+review evidence, not committed regression tests. The existing XGraph tests
 cover builders, ordinary keyed sharing, execution order, work exceptions,
 cancellation, pruning, cache misses, version propagation and failed-cache
 retry. They do not establish the proposed session guarantees or numerical
 validity of a complete financial pipeline.
 
 Liveness tests check reference ownership after return, which alone does not
-establish early reclamation or peak-memory bounds. On macOS with ASan,
-[GraphTestMain.cpp](../Testing/Cxx/GraphTestMain.cpp) calls
-`_Exit()` after assertions to bypass a documented third-party teardown issue;
-normal process teardown is therefore skipped in that configuration.
+establish early reclamation or peak-memory bounds.

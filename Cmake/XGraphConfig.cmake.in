@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
+
+@PACKAGE_INIT@
+
+# XGraph CMake configuration file Enables: find_package(XGraph CONFIG REQUIRED)
+
+include(CMakeFindDependencyMacro)
+
+# Parallel is compiled into XGraph, so the platform's threads are all it needs.
+find_dependency(Threads)
+
+include("${CMAKE_CURRENT_LIST_DIR}/XGraphTargets.cmake")
+
+check_required_components(XGraph)

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # =============================================================================
-# Graph Library C++ Tests
+# XGraph Library C++ Tests
 # =============================================================================
 xsigma_add_googletest()
 
@@ -10,38 +10,36 @@ file(GLOB_RECURSE test_sources LIST_DIRECTORIES false
      "${CMAKE_CURRENT_SOURCE_DIR}/Test*.cpp"
 )
 
-# Custom main (not Gtest::gtest_main) -- see GraphTestMain.cpp for why: on
-# macOS+ASan this binary needs to bypass a known third-party (TBB)
-# static-destructor crash at exit that is unrelated to anything these tests
-# check.
-add_executable(GraphCxxTests ${test_sources} GraphTestMain.cpp)
+add_executable(XGraphCxxTests ${test_sources})
 
 target_compile_definitions(
-  GraphCxxTests PRIVATE GRAPH_HAS_GTEST=1 GRAPH_GOOGLE_TEST USE_GTEST
-                        _VARIADIC_MAX=10
+  XGraphCxxTests PRIVATE XGRAPH_HAS_GTEST=1 XGRAPH_GOOGLE_TEST USE_GTEST
+                         _VARIADIC_MAX=10
 )
 
-target_link_libraries(GraphCxxTests PRIVATE Gtest::gtest Graph::Graph)
+target_link_libraries(
+  XGraphCxxTests PRIVATE Gtest::gtest Gtest::gtest_main XGraph::XGraph
+)
 
 set_target_properties(
-  GraphCxxTests PROPERTIES FOLDER "Tests" VS_DEBUGGER_WORKING_DIRECTORY
-                                          "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+  XGraphCxxTests PROPERTIES FOLDER "Tests" VS_DEBUGGER_WORKING_DIRECTORY
+                                           "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
 )
 
-add_test(NAME GraphCxxTests COMMAND GraphCxxTests
+add_test(NAME XGraphCxxTests COMMAND XGraphCxxTests
          WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
 )
 
-set_tests_properties(GraphCxxTests PROPERTIES TIMEOUT 120 LABELS "Graph;Unit")
+set_tests_properties(XGraphCxxTests PROPERTIES TIMEOUT 120 LABELS "XGraph;Unit")
 
-if(COMMAND graph_set_target_output_directories)
-  graph_set_target_output_directories(GraphCxxTests)
+if(COMMAND xgraph_set_target_output_directories)
+  xgraph_set_target_output_directories(XGraphCxxTests)
 endif()
 
 # =============================================================================
 # Individual Benchmark Executables
 # =============================================================================
-if(GRAPH_ENABLE_BENCHMARK)
+if(XGRAPH_ENABLE_BENCHMARK)
   # --- Google Benchmark setup (mirrors Parallel/Logging) ---
   if(NOT TARGET benchmark)
     set(_bench_external_found FALSE)
@@ -124,7 +122,7 @@ if(GRAPH_ENABLE_BENCHMARK)
 
     target_link_libraries(
       ${target_name} PRIVATE Benchmark::benchmark Benchmark::benchmark_main
-                             Graph::Graph
+                             XGraph::XGraph
     )
 
     set_target_properties(
@@ -132,8 +130,8 @@ if(GRAPH_ENABLE_BENCHMARK)
                                                     "${target_name}"
     )
 
-    if(COMMAND graph_set_target_output_directories)
-      graph_set_target_output_directories(${target_name})
+    if(COMMAND xgraph_set_target_output_directories)
+      xgraph_set_target_output_directories(${target_name})
     else()
       set_target_properties(
         ${target_name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY
@@ -148,7 +146,7 @@ if(GRAPH_ENABLE_BENCHMARK)
 
     set_tests_properties(
       ${target_name} PROPERTIES TIMEOUT 600 LABELS
-                                "Benchmark;Performance;Graph"
+                                "Benchmark;Performance;XGraph"
     )
 
     message(

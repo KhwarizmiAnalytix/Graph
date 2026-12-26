@@ -19,7 +19,7 @@
 #include "graph_builder.h"
 #include "graph_types.h"
 
-namespace graph
+namespace xgraph
 {
 
 /**
@@ -521,4 +521,4 @@ private:
     key_name_fn key_name_;
 };
 
-}  // namespace graph
+}  // namespace xgraph

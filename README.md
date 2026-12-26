@@ -1,35 +1,39 @@
-# Graph
+# XGraph
 
-[![CI](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml)
-[![Toolchains](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/toolchains.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/toolchains.yml)
-[![Coverage](https://codecov.io/gh/KhwarizmiAnalytix/Graph/branch/main/graph/badge.svg)](https://app.codecov.io/gh/KhwarizmiAnalytix/Graph)
+[![CI](https://github.com/KhwarizmiAnalytix/XGraph/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/XGraph/actions/workflows/build.yml)
+[![Toolchains](https://github.com/KhwarizmiAnalytix/XGraph/actions/workflows/toolchains.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/XGraph/actions/workflows/toolchains.yml)
+[![Coverage](https://codecov.io/gh/KhwarizmiAnalytix/XGraph/branch/main/graph/badge.svg)](https://app.codecov.io/gh/KhwarizmiAnalytix/XGraph)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](CMakeLists.txt)
-[![Platforms: Linux, macOS, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/KhwarizmiAnalytix/Graph/actions/workflows/build.yml)
+[![Platforms: Linux, macOS, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/KhwarizmiAnalytix/XGraph/actions/workflows/build.yml)
 [![License: noncommercial or commercial](https://img.shields.io/badge/license-noncommercial%20%2F%20commercial-blue.svg)](LICENSE)
 
-[Documentation](docs/README.md) · [Issues](https://github.com/KhwarizmiAnalytix/Graph/issues)
+[Documentation](docs/README.md) · [Issues](https://github.com/KhwarizmiAnalytix/XGraph/issues)
 
-Standalone C++20 Graph library extracted from XSigma. Public target: `Graph::Graph`.
+Standalone C++20 XGraph library extracted from XSigma. Public target: `XGraph::XGraph`.
 
 ```sh
 git submodule update --init --recursive
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGRAPH_ENABLE_BENCHMARK=OFF
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DXGRAPH_ENABLE_BENCHMARK=OFF
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-Dependencies are pinned Git submodules in `ThirdParty`: Parallel, googletest, benchmark.
-Logging and Profiler use product-only CMake overlays, matching XSigma's integration.
-Existing dependency targets are reused when embedded. Tests remain owned by this repository;
-set `GRAPH_ENABLE_TESTING=OFF` when consuming only the library.
+The task queue of Parallel is compiled into XGraph, so users of XGraph need no other library.
+Parallel, googletest and benchmark are pinned Git submodules in `ThirdParty`; the last two
+serve only the tests. Set `XGRAPH_ENABLE_TESTING=OFF` when consuming only the library.
+
+Embed XGraph in a CMake project, or replace the first line with
+`find_package(XGraph CONFIG REQUIRED)` to use an installed copy:
 
 ```cmake
-add_subdirectory(ThirdParty/Graph)
-target_link_libraries(my_app PRIVATE Graph::Graph)
+add_subdirectory(ThirdParty/XGraph)
+target_link_libraries(my_app PRIVATE XGraph::XGraph)
 ```
 
+Include its headers as `#include "graph_session.h"`. The namespace is `xgraph`.
+
 The supported standalone build is CMake. XSigma maintains its Bazel overlays separately.
-Headers and implementation are in `include/`; tests are in `Testing/`.
+Headers are in `include/`, sources in `src/` and tests in `Testing/`.
 
 GPU toolchains and optional numerical backends require their corresponding SDKs.
 

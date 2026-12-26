@@ -3,27 +3,27 @@
 
 #pragma once
 
-#if defined(GRAPH_STATIC_DEFINE)
-#define GRAPH_API
-#define GRAPH_VISIBILITY
+#if defined(XGRAPH_STATIC_DEFINE)
+#define XGRAPH_API
+#define XGRAPH_VISIBILITY
 
-#elif defined(GRAPH_SHARED_DEFINE)
+#elif defined(XGRAPH_SHARED_DEFINE)
 #if defined(_WIN32) || defined(__CYGWIN__)
-#ifdef GRAPH_BUILDING_DLL
-#define GRAPH_API __declspec(dllexport)
+#ifdef XGRAPH_BUILDING_DLL
+#define XGRAPH_API __declspec(dllexport)
 #else
-#define GRAPH_API __declspec(dllimport)
+#define XGRAPH_API __declspec(dllimport)
 #endif
-#define GRAPH_VISIBILITY
+#define XGRAPH_VISIBILITY
 #elif defined(__GNUC__) && __GNUC__ >= 4
-#define GRAPH_API __attribute__((visibility("default")))
-#define GRAPH_VISIBILITY __attribute__((visibility("default")))
+#define XGRAPH_API __attribute__((visibility("default")))
+#define XGRAPH_VISIBILITY __attribute__((visibility("default")))
 #else
-#define GRAPH_API
-#define GRAPH_VISIBILITY
+#define XGRAPH_API
+#define XGRAPH_VISIBILITY
 #endif
 
 #else
-#define GRAPH_API
-#define GRAPH_VISIBILITY
+#define XGRAPH_API
+#define XGRAPH_VISIBILITY
 #endif

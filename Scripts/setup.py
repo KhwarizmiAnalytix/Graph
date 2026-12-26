@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-"""Graph CMake Build Configuration Script.
+"""XGraph CMake Build Configuration Script.
 
 Design follows KhwarizmiAnalytix/XSigma's Scripts/setup.py (dotted-token CLI,
 XSigmaFlags/XSigmaConfiguration split, coverage-tool integration) scaled down
 to the CMake options this standalone repo actually defines
-(GRAPH_ENABLE_*/GRAPH_* in include/CMakeLists.txt) — there is no multi-module
+(XGRAPH_ENABLE_*/XGRAPH_* in src/CMakeLists.txt) — there is no multi-module
 Library/* tree or --project.* scoping here, just one flat set of flags, and
-no backend selector (Graph has a single implementation, unlike Logging).
+no backend selector (XGraph has a single implementation, unlike Logging).
 
 Usage:
     python Scripts/setup.py config.build.test
@@ -59,9 +59,8 @@ class ErrorLogger:
     def __init__(self, log_dir: str = "logs") -> None:
         self.log_dir = Path(log_dir)
         self.log_dir.mkdir(exist_ok=True)
-        self.log_file = (
-            self.log_dir / f"graph_build_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
-        )
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        self.log_file = self.log_dir / f"xgraph_build_{stamp}.log"
         self.errors: list[dict[str, Any]] = []
 
     def log_error(
@@ -417,11 +416,11 @@ def debug_print(message: str) -> None:
         print(message)
 
 
-class GraphFlags:
-    """Maps setup.py dotted tokens to Graph's GRAPH_* CMake cache variables.
+class XGraphFlags:
+    """Maps setup.py dotted tokens to XGraph's XGRAPH_* CMake cache variables.
 
-    Scoped 1:1 to the options include/CMakeLists.txt actually defines —
-    unlike XSigma's XSigmaFlags there is no multi-module fan-out (Graph is a
+    Scoped 1:1 to the options src/CMakeLists.txt actually defines —
+    unlike XSigma's XSigmaFlags there is no multi-module fan-out (XGraph is a
     single flat CMake target), no GPU/MKL/vectorization backends, no backend
     selector, and no --project.* scoping.
     """
@@ -469,10 +468,10 @@ class GraphFlags:
         ]
         self.__description = [
             "build shared (default) or static libraries",
-            "build the Graph test suite (GRAPH_ENABLE_TESTING; default ON)",
-            "build Graph example programs",
-            "enable GoogleTest for Graph (default ON; token disables it)",
-            "enable Google Benchmark for Graph (default OFF)",
+            "build the XGraph test suite (XGRAPH_ENABLE_TESTING; default ON)",
+            "build XGraph example programs",
+            "enable GoogleTest for XGraph (default ON; token disables it)",
+            "enable Google Benchmark for XGraph (default OFF)",
             "use Icecream (icecc) distributed compiler",
             "enable per-target compiler cache launcher (default ON; token disables it)",
             "compiler cache backend: none, ccache, sccache, or buildcache",
@@ -495,24 +494,24 @@ class GraphFlags:
         debug_print("Build cmake flag")
         self.__name = {
             "static": "BUILD_SHARED_LIBS",
-            "test": "GRAPH_ENABLE_TESTING",
-            "examples": "GRAPH_ENABLE_EXAMPLES",
-            "gtest": "GRAPH_ENABLE_GTEST",
-            "benchmark": "GRAPH_ENABLE_BENCHMARK",
-            "icecc": "GRAPH_ENABLE_ICECC",
-            "cache": "GRAPH_ENABLE_CACHE",
-            "cache_type": "GRAPH_CACHE_BACKEND",
-            "clangtidy": "GRAPH_ENABLE_CLANGTIDY",
-            "fix": "GRAPH_ENABLE_FIX",
-            "iwyu": "GRAPH_ENABLE_IWYU",
-            "sanitizer": "GRAPH_ENABLE_SANITIZER",
-            "sanitizer_enum": "GRAPH_SANITIZER_TYPE",
-            "spell": "GRAPH_ENABLE_SPELL",
-            "valgrind": "GRAPH_ENABLE_VALGRIND",
-            "linker": "GRAPH_LINKER_CHOICE",
-            "coverage": "GRAPH_ENABLE_COVERAGE",
-            "cxxstd": "GRAPH_CXX_STANDARD",
-            "lto": "GRAPH_LTO_MODE",
+            "test": "XGRAPH_ENABLE_TESTING",
+            "examples": "XGRAPH_ENABLE_EXAMPLES",
+            "gtest": "XGRAPH_ENABLE_GTEST",
+            "benchmark": "XGRAPH_ENABLE_BENCHMARK",
+            "icecc": "XGRAPH_ENABLE_ICECC",
+            "cache": "XGRAPH_ENABLE_CACHE",
+            "cache_type": "XGRAPH_CACHE_BACKEND",
+            "clangtidy": "XGRAPH_ENABLE_CLANGTIDY",
+            "fix": "XGRAPH_ENABLE_FIX",
+            "iwyu": "XGRAPH_ENABLE_IWYU",
+            "sanitizer": "XGRAPH_ENABLE_SANITIZER",
+            "sanitizer_enum": "XGRAPH_SANITIZER_TYPE",
+            "spell": "XGRAPH_ENABLE_SPELL",
+            "valgrind": "XGRAPH_ENABLE_VALGRIND",
+            "linker": "XGRAPH_LINKER_CHOICE",
+            "coverage": "XGRAPH_ENABLE_COVERAGE",
+            "cxxstd": "XGRAPH_CXX_STANDARD",
+            "lto": "XGRAPH_LTO_MODE",
             # "cppcheck" runs via Scripts/helpers/cppcheck.py after the build; no
             # CMakeLists.txt option consumes it (avoid an unused-var warning).
         }
@@ -523,15 +522,15 @@ class GraphFlags:
         self.__process_arg_list(arg_list)
 
     def __set_default_flags(self) -> None:
-        # Mirrors include/CMakeLists.txt's option()/set() defaults exactly.
+        # Mirrors src/CMakeLists.txt's option()/set() defaults exactly.
         self.__value = dict.fromkeys(self.__key, self.OFF)
         self.__value.update(
             {
                 # BUILD_SHARED_LIBS default is ON, so static=ON means "shared"
                 "static": self.ON,
-                "test": self.ON,  # GRAPH_ENABLE_TESTING default ON
-                "gtest": self.ON,  # GRAPH_ENABLE_GTEST default ON
-                "cache": self.ON,  # GRAPH_ENABLE_CACHE default ON
+                "test": self.ON,  # XGRAPH_ENABLE_TESTING default ON
+                "gtest": self.ON,  # XGRAPH_ENABLE_GTEST default ON
+                "cache": self.ON,  # XGRAPH_ENABLE_CACHE default ON
                 "cache_type": "none",
                 "linker": "default",
                 "cxxstd": "",  # empty = let CMake use its own default (20)
@@ -715,8 +714,8 @@ class GraphFlags:
         return None
 
 
-class GraphConfiguration:
-    """Drives config/build/test/coverage for Graph from parsed dotted-token args."""
+class XGraphConfiguration:
+    """Drives config/build/test/coverage for XGraph from parsed dotted-token args."""
 
     def __init__(self, args_list: list[str]) -> None:
         self.source_path = Path(__file__).resolve().parents[1]
@@ -732,7 +731,7 @@ class GraphConfiguration:
         self.summary_reporter = SummaryReporter()
 
         self.__initialize_values()
-        self.__graph_flags = GraphFlags(args_list)
+        self.__graph_flags = XGraphFlags(args_list)
         self.__set_ninja_flags()
         self.__fill_compilation_flags(args_list)
         self.__value["build_enum"] = self.__graph_flags.create_cmake_flags(
@@ -1065,8 +1064,8 @@ def main() -> None:
     forwarded = cli_helper.dispatch(
         sys.argv[1:],
         Path(__file__).resolve().parents[1],
-        GraphFlags,
-        GraphConfiguration,
+        XGraphFlags,
+        XGraphConfiguration,
         parse_args,
     )
     if forwarded is not None:
@@ -1074,7 +1073,7 @@ def main() -> None:
 
     if len(sys.argv) == 2 and sys.argv[1] == "--help":
         cli_helper.print_help()
-        print_status("Graph Build Configuration Helper", "INFO")
+        print_status("XGraph Build Configuration Helper", "INFO")
         print("\n" + "=" * 80)
         print("DEFAULT CONFIGURATION:")
         print("  Build System: Ninja (fast, cross-platform)")
@@ -1097,7 +1096,7 @@ def main() -> None:
         print("\nSanitizer flags:")
         print("  --sanitizer.address | .undefined | .thread | .memory | .leak")
         print("\nAvailable options:")
-        GraphFlags([]).helper()
+        XGraphFlags([]).helper()
         return
 
     try:
@@ -1110,7 +1109,7 @@ def main() -> None:
             sys.exit(1)
 
         print_status(f"Starting build configuration for {platform.system()}", "INFO")
-        compilation_calc = GraphConfiguration(arg_list)
+        compilation_calc = XGraphConfiguration(arg_list)
 
         source_path = str(compilation_calc.source_path)
         build_path = compilation_calc.move_to_build_folder()

@@ -1,6 +1,6 @@
-# Graph
+# XGraph
 
-Standalone C++ graph algorithms and data structures library. Source lives in `include/`; tests live in `Testing/Cxx/`. Use namespace `graph` and `GRAPH_*` export macros. Dependencies are under `ThirdParty/`.
+Standalone C++ graph algorithms and data structures library. Headers live in `include/`, sources in `src/`, tests in `Testing/Cxx/`. Use namespace `xgraph` and `XGRAPH_*` export macros. Dependencies are under `ThirdParty/`.
 
 ## Shared agent guidance
 
@@ -76,7 +76,7 @@ Format: `message("  LABEL{PADDING}: VALUE")`
 
 Example:
 ```cmake
-message("  Icecc               : ${GRAPH}_ENABLE_ICECC}")
+message("  Icecc               : ${XGRAPH}_ENABLE_ICECC}")
 ```
 
 This ensures all colons in configuration output form a vertical line for readability.

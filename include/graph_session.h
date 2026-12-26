@@ -12,7 +12,7 @@
 #include "graph_executor.h"
 #include "graph_types.h"
 
-namespace graph
+namespace xgraph
 {
 
 /**
@@ -45,10 +45,10 @@ namespace graph
  * The executor must outlive the session. A session is not thread-safe, and
  * must not be evaluated from inside a node that runs on the same executor.
  */
-class GRAPH_VISIBILITY graph_session
+class XGRAPH_VISIBILITY graph_session
 {
 public:
-    GRAPH_API graph_session(std::shared_ptr<const dependency_graph> g, graph_executor& executor);
+    XGRAPH_API graph_session(std::shared_ptr<const dependency_graph> g, graph_executor& executor);
 
     /**
      * @brief Sets the value of an input node and drops every result computed
@@ -56,7 +56,7 @@ public:
      *
      * Returns false, and does nothing, if `input` is not an input node.
      */
-    GRAPH_API bool set_input(node_id input, std::any value);
+    XGRAPH_API bool set_input(node_id input, std::any value);
 
     /**
      * @brief Computes `targets` and whatever they need that is missing.
@@ -67,7 +67,7 @@ public:
      * the rest. Fails without running anything if a target is outside the
      * graph.
      */
-    GRAPH_API graph_execution_status evaluate(const std::vector<node_id>& targets);
+    XGRAPH_API graph_execution_status evaluate(const std::vector<node_id>& targets);
 
     /**
      * @brief The value of a node, or nullptr if the session has none: it was
@@ -75,7 +75,7 @@ public:
      *
      * The pointer is valid until the session drops the value or is destroyed.
      */
-    GRAPH_API const std::any* result(node_id id) const;
+    XGRAPH_API const std::any* result(node_id id) const;
 
     const dependency_graph& graph() const { return *graph_; }
 
@@ -91,4 +91,4 @@ private:
     std::vector<std::shared_ptr<std::any>> values_;
 };
 
-}  // namespace graph
+}  // namespace xgraph
