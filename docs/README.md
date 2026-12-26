@@ -98,6 +98,44 @@ must not be overloaded or generic.
 A function that returns an empty `std::any`, a null pointer or an empty
 optional has succeeded. Report a failure by throwing.
 
+## Async GPU nodes
+
+XGraph schedules GPU nodes without becoming a CUDA or Metal library. A node
+registered with `add_async_node` may launch kernels, return a device result in
+`std::any`, and hand XGraph a `device_completion`. Dependents start only after
+that handle is complete. The synchronous `add_node` path is unchanged.
+
+```cpp
+class cuda_event_completion : public xgraph::device_completion
+{
+    // ready(), wait() and, if the backend can notify, on_complete()
+};
+
+builder.add_async_node("gemm",
+    [](const xgraph::node_inputs& inputs) -> xgraph::async_result
+    {
+        auto out  = launch_gemm(inputs);
+        auto done = std::make_shared<cuda_event_completion>(out.event);
+        return {std::move(out.tensor), std::move(done)};
+    });
+```
+
+A null completion means the node is done when work returns, the same as a CPU
+node. After launch, the CPU worker is free to run other ready nodes.
+`started` is emitted at launch and `succeeded` only after completion.
+
+The caller guarantees two things XGraph cannot check:
+
+1. Device results are safe to read after completion.
+2. Work does not hide host-device copies. Transfers stay explicit in the
+   node's work.
+
+XGraph never copies device memory to the host and never includes CUDA or Metal
+headers. CPU-only builds stay the default. Sessions still store `std::any`;
+device objects remain the caller's types. `keep_only_targets` still frees a
+result after its last consumer has read it: async work must finish reading its
+inputs before it returns.
+
 ## Building a graph
 
 `build(out)` checks references, rejects cycles and rejects a node that has
@@ -181,8 +219,10 @@ options.submit = [&](std::function<void()> f) { arena.enqueue(std::move(f)); };
 A run finishes even if `submit` never runs what it is given.
 
 A node waits only for its inputs. Each run starts with the nodes that have none,
-and a finished node releases those that waited for it. Among ready nodes, one on
-a longer path to a result goes first. Free threads take turns between runs.
+and a finished node releases those that waited for it. An async node is finished
+only after its completion handle is done, so a CPU worker can leave after launch
+and run other ready nodes. Among ready nodes, one on a longer path to a result
+goes first. Free threads take turns between runs.
 
 Evaluations on one executor may start from several threads at once, and from
 inside a node. Every caller computes in addition to the executor's own threads,
@@ -193,10 +233,59 @@ on the calling thread, which needs enough stack for it.
 identifier. A skipped or cancelled node gets one event. The hook is called from
 several threads at once, and what it throws is ignored.
 
+## Parallel workers and ParallelCommunicator
+
+[Parallel](https://github.com/KhwarizmiAnalytix/Parallel) runs independent work
+on threads inside one process. [ParallelCommunicator](https://github.com/KhwarizmiAnalytix/ParallelCommunicator)
+moves typed buffers between processes, including NCCL and RCCL device
+collectives. Combined, they give hybrid parallelism: each rank owns a slice of
+the problem, local workers compute that slice, and the communicator exchanges
+only what other ranks need.
+
+Give each process fewer threads than cores, so `ranks × threads` stays near the
+core count. Inside a rank, use `parallel_tools::parallel_for` or
+`parallel_reduce` for bulk CPU work, or `threaded_callback_queue` when tasks
+have their own dependencies. Across ranks, use `send` / `receive` or a
+collective such as `all_reduce`. Keep one `runtime` per process and talk
+through `world()`.
+
+Post the non-blocking form (`iall_reduce`, `isend`, `ireceive`, and the rest),
+then let workers compute on data that does not depend on that transfer. The
+`request` stays pending until `test()` or `wait()`. Buffers must stay alive
+until `wait()` returns.
+
+ParallelCommunicator's public headers do not state that `communicator` may be
+called from many threads at once. MPI is typically initialized with `MPI_Init`,
+which does not promise `MPI_THREAD_MULTIPLE`. A practical pattern is: one
+progress thread, or the rank's main thread, posts and completes communicator
+operations; Parallel workers only touch local memory. After `request::wait()`
+succeeds, the received buffers are ordinary local data and can be processed in
+parallel.
+
+On GPU ranks, keep the collective on the device. NCCL and RCCL accept only
+`memory_space::CUDA` or `memory_space::HIP` buffers. Launch the kernel, then
+`iall_reduce` on that device buffer, and treat completion as the end of that
+step. Host workers can prepare the next batch while the device collective runs.
+
+In XGraph:
+
+- `xgraph_executor_options::submit` can hand ready nodes to a Parallel
+  `threaded_callback_queue`, so graph scheduling and the process thread pool
+  share workers.
+- A communication node can start `iall_reduce`, or a device kernel plus NCCL,
+  and return a `device_completion` whose `ready()` calls `request::test()` and
+  whose `wait()` calls `request::wait()`. Dependents start only after that
+  handle completes, and the CPU worker is free after launch.
+
+XGraph does not link ParallelCommunicator. The communicator, the buffers and
+the completion wrapper stay in the caller's program. No timing of this hybrid
+layout was measured here.
+
 ## Compared with PyTorch
 
 The scheduler follows PyTorch's autograd engine: a count of unfinished inputs
-per node and a ready queue.
+per node and a ready queue. GPU nodes use the same rule: a dependent starts
+only after the predecessor's completion handle is done.
 
 | XGraph | PyTorch autograd |
 | --- | --- |

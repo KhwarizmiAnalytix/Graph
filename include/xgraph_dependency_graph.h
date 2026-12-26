@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/xgraph_export.h"
+#include "xgraph_completion.h"
 #include "xgraph_types.h"
 
 namespace xgraph
@@ -29,8 +30,9 @@ class XGRAPH_VISIBILITY xgraph_dependency_graph
 public:
     struct node
     {
-        std::string name_;
-        node_work   work_;
+        std::string     name_;
+        node_work       work_;
+        async_node_work async_work_;
     };
 
     std::size_t node_count() const { return nodes_.size(); }
@@ -39,7 +41,10 @@ public:
 
     /// Whether the node is an input: it computes nothing, and xgraph_session
     /// supplies its value (see xgraph_builder::add_input).
-    bool is_input(node_id id) const { return !nodes_[id].work_ && dependency_count(id) == 0; }
+    bool is_input(node_id id) const
+    {
+        return !nodes_[id].work_ && !nodes_[id].async_work_ && dependency_count(id) == 0;
+    }
 
     /// Nodes in an order where every dependency appears before its dependents.
     const std::vector<node_id>& topological_order() const { return topological_order_; }

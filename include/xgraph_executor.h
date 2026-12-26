@@ -76,7 +76,10 @@ struct xgraph_evaluate_options
  *
  * A node's work_ may throw. The executor fails that node instead of letting
  * the exception escape a thread, and skips every node that depends, directly
- * or transitively, on it -- see xgraph_execution_status.
+ * or transitively, on it -- see xgraph_execution_status. An async node is
+ * finished only after its device_completion is complete; a failed wait skips
+ * dependents the same way. After launch, the CPU worker is free to run other
+ * ready nodes.
  *
  * Thread safety: sessions on one executor may be evaluated from several
  * threads at once, and from inside a node of another run on it. Node work and

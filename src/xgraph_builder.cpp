@@ -14,7 +14,14 @@ namespace xgraph
 node_id xgraph_builder::add_node(std::string name, node_work work)
 {
     const node_id id = nodes_.size();
-    nodes_.push_back(pending_node{std::move(name), std::move(work)});
+    nodes_.push_back(pending_node{std::move(name), std::move(work), nullptr});
+    return id;
+}
+
+node_id xgraph_builder::add_async_node(std::string name, async_node_work work)
+{
+    const node_id id = nodes_.size();
+    nodes_.push_back(pending_node{std::move(name), nullptr, std::move(work)});
     return id;
 }
 
@@ -53,7 +60,7 @@ xgraph_status xgraph_builder::build(std::shared_ptr<xgraph_dependency_graph>& ou
 
     for (node_id id = 0; id < count; ++id)
     {
-        if (!nodes_[id].work_ && !dependencies[id].empty())
+        if (!nodes_[id].work_ && !nodes_[id].async_work_ && !dependencies[id].empty())
         {
             return xgraph_status::failure(xgraph_build_status_code::missing_work,
                 "node \"" + nodes_[id].name_ + "\" has dependencies but no work");
@@ -96,7 +103,7 @@ xgraph_status xgraph_builder::build(std::shared_ptr<xgraph_dependency_graph>& ou
     built_nodes.reserve(count);
     for (node_id id = 0; id < count; ++id)
     {
-        built_nodes.push_back({nodes_[id].name_, nodes_[id].work_});
+        built_nodes.push_back({nodes_[id].name_, nodes_[id].work_, nodes_[id].async_work_});
     }
 
     // Pack the edges flat for the scheduler.

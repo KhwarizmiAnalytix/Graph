@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "common/xgraph_export.h"
+#include "xgraph_completion.h"
 #include "xgraph_dependency_graph.h"
 #include "xgraph_types.h"
 
@@ -27,6 +28,16 @@ class XGRAPH_VISIBILITY xgraph_builder
 public:
     /// Registers a node and returns the id used to reference it in depends_on().
     XGRAPH_API node_id add_node(std::string name, node_work work);
+
+    /**
+     * @brief Registers a node that may launch device work and return a
+     * completion handle.
+     *
+     * Dependents start only after that handle is complete. A null completion
+     * means the node is done when `work` returns. The synchronous `add_node`
+     * path is unchanged.
+     */
+    XGRAPH_API node_id add_async_node(std::string name, async_node_work work);
 
     /// Registers a node whose value xgraph_session::set_input() supplies.
     /// Running it without a value fails it, like work that throws.
@@ -50,8 +61,9 @@ public:
 private:
     struct pending_node
     {
-        std::string name_;
-        node_work   work_;
+        std::string     name_;
+        node_work       work_;
+        async_node_work async_work_;
     };
 
     // (node, dependency) pairs, recorded as-is. node/dependency ids are only
