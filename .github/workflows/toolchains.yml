@@ -50,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -92,7 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -124,7 +124,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -153,7 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -176,7 +176,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: true
       - run: sudo sysctl vm.mmap_rnd_bits=28  # ThreadSanitizer needs less address randomisation
       - name: Configure
         run: >

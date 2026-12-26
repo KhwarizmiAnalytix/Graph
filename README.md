@@ -16,7 +16,7 @@ without being changed, if they read only their inputs and their results can be
 read from several threads at once. Public target: `XGraph::XGraph`.
 
 ```sh
-git submodule update --init --recursive
+git submodule update --init
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DXGRAPH_ENABLE_BENCHMARK=OFF
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure

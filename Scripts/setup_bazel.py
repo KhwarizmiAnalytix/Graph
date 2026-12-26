@@ -674,7 +674,7 @@ class LoggingBazelConfiguration:
                     # `query` doesn't inherit .bazelrc's "build --enable_workspace" the
                     # way build/test/coverage do (query only inherits "common", not
                     # "build"). This repo mixes bzlmod (MODULE.bazel: rules_cc,
-                    # platforms, bazel_skylib) with WORKSPACE-registered
+                    # platforms) with WORKSPACE-registered
                     # local_repository/new_local_repository deps (fmt, magic_enum,
                     # glog, loguru, spdlog, googletest, benchmark) — querying without
                     # this flag fails to resolve those with "unknown repo" errors.
