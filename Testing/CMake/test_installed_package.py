@@ -3,6 +3,7 @@
 
 """Check that an outside project needs nothing but an installed XGraph."""
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -55,11 +56,17 @@ int main()
     (ROOT / "ThirdParty/Parallel/CMakeLists.txt").exists(), "Submodules are required"
 )
 class InstalledPackageTests(unittest.TestCase):
-    def run_command(self, *command: str) -> None:
+    def run_command(self, *command: str, env: dict[str, str] | None = None) -> None:
         result = subprocess.run(
-            command, capture_output=True, check=False, text=True, timeout=600
+            command, capture_output=True, check=False, env=env, text=True, timeout=600
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def run_program(self, program: Path, tree: Path) -> None:
+        """Run a built program. Windows finds its DLLs only through PATH."""
+        libraries = {str(dll.parent) for dll in tree.rglob("*.dll")}
+        path = os.pathsep.join([*sorted(libraries), os.environ.get("PATH", "")])
+        self.run_command(str(program), env={**os.environ, "PATH": path})
 
     def test_outside_project_builds_and_runs(self) -> None:
         for shared in ("ON", "OFF"):
@@ -102,7 +109,7 @@ class InstalledPackageTests(unittest.TestCase):
                     "-DCMAKE_BUILD_TYPE=Release",
                 )
                 self.run_command("cmake", "--build", str(build))
-                self.run_command(str(build / "outside"))
+                self.run_program(build / "outside", Path(directory))
 
 
 if __name__ == "__main__":

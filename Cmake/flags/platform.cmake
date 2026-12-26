@@ -341,12 +341,17 @@ if(UNIX AND NOT APPLE)
   include(CheckCCompilerFlag)
   include(CheckCXXSourceCompiles)
 
-  # Append flag to CMAKE_CXX_FLAGS and CMAKE_C_FLAGS if both compilers accept
-  # it.
+  # A host project may enable C++ only, and then C cannot be checked.
+  get_property(_xgraph_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
+
+  # Append flag to CMAKE_CXX_FLAGS, and to CMAKE_C_FLAGS when C is enabled, if
+  # the compiler accepts it.
   macro(_xgraph_add_compile_flag _flag)
     string(MAKE_C_IDENTIFIER "${_flag}" _id)
     check_cxx_compiler_flag("${_flag}" _CXX_HAS${_id})
-    check_c_compiler_flag("${_flag}" _C_HAS${_id})
+    if("C" IN_LIST _xgraph_languages)
+      check_c_compiler_flag("${_flag}" _C_HAS${_id})
+    endif()
     if(_CXX_HAS${_id})
       string(APPEND CMAKE_CXX_FLAGS " ${_flag}")
     endif()

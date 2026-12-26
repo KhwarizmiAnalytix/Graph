@@ -162,10 +162,12 @@ jobs:
         with:
           arch: x64
       - run: python -m pip install cmake==4.1.2 ninja
-      - name: Build outside and host projects against XGraph
-        run: |
-          python -m unittest discover -s Testing/CMake -p test_installed_package.py -v
-          python -m unittest discover -s Testing/CMake -p test_embedded_build.py -v
+      # One command per step: PowerShell reports only the last exit code.
+      - name: Build an outside project against an installed XGraph
+        run: python -m unittest discover -s Testing/CMake -p test_installed_package.py -v
+      - name: Build host projects that embed XGraph
+        if: success() || failure()
+        run: python -m unittest discover -s Testing/CMake -p test_embedded_build.py -v
 
   thread-sanitizer:
     name: Linux / ThreadSanitizer

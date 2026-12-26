@@ -3,6 +3,7 @@
 
 """Check that a host project can add XGraph with add_subdirectory()."""
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -21,11 +22,17 @@ ROOT = Path(__file__).resolve().parents[2]
 class EmbeddedBuildTests(unittest.TestCase):
     """Build host projects that add XGraph's source tree, and run them."""
 
-    def run_command(self, *command: str) -> None:
+    def run_command(self, *command: str, env: dict[str, str] | None = None) -> None:
         result = subprocess.run(
-            command, capture_output=True, check=False, text=True, timeout=600
+            command, capture_output=True, check=False, env=env, text=True, timeout=600
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def run_program(self, program: Path, tree: Path) -> None:
+        """Run a built program. Windows finds its DLLs only through PATH."""
+        libraries = {str(dll.parent) for dll in tree.rglob("*.dll")}
+        path = os.pathsep.join([*sorted(libraries), os.environ.get("PATH", "")])
+        self.run_command(str(program), env={**os.environ, "PATH": path})
 
     def test_host_project_builds_and_runs_against_graph(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -58,7 +65,7 @@ class EmbeddedBuildTests(unittest.TestCase):
             )
             self.run_command("cmake", "-S", str(host), "-B", str(build), "-G", "Ninja")
             self.run_command("cmake", "--build", str(build))
-            self.run_command(str(build / "host"))
+            self.run_program(build / "host", build)
             self.assertFalse((host / "Testing").exists())
 
     def test_host_project_can_also_link_parallel(self) -> None:
@@ -120,7 +127,7 @@ class EmbeddedBuildTests(unittest.TestCase):
                     f"-DBUILD_SHARED_LIBS={shared}",
                 )
                 self.run_command("cmake", "--build", str(build))
-                self.run_command(str(build / "host"))
+                self.run_program(build / "host", build)
 
 
 if __name__ == "__main__":
