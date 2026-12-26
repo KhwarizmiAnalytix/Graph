@@ -766,7 +766,7 @@ private:
         const node_id left = builder.add_node(
             "left", delayed(call([](const double& x) { return x + 1.0; }), slow_ms_));
         node_work     right_work = fail_ ? node_work([](const node_inputs&) -> std::any
-                                               { throw std::runtime_error("right branch failed"); })
+                                           { throw std::runtime_error("right branch failed"); })
                                          : node_work(call([](const double& x) { return x * 2.0; }));
         const node_id right = builder.add_node("right", delayed(std::move(right_work), slow_ms_));
         const node_id join  = builder.add_node("join",

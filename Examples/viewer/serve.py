@@ -90,14 +90,14 @@ class ViewerHandler(SimpleHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         sys.stderr.write("viewer: " + (format % args) + "\n")
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/hello":
             self._send_json(self._hello())
             return
         super().do_GET()
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         path = urlparse(self.path).path
         if path != "/api/command":
             self.send_error(404, "unknown endpoint")
@@ -155,7 +155,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         binary = find_binary(args.binary)
         if binary is None:
             sys.stderr.write(
-                "xgraph_viewer was not found. Build with examples on, or pass --binary.\n"
+                "xgraph_viewer was not found. "
+                "Build with examples on, or pass --binary.\n"
             )
             return 1
         viewer = ViewerProcess(binary)
