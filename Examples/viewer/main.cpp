@@ -43,25 +43,38 @@ struct json_value
         object
     };
 
-    kind                                            type_    = kind::null;
-    bool                                            boolean_ = false;
-    double                                          number_  = 0.0;
-    std::string                                     string_;
-    std::vector<json_value>                         array_;
-    std::vector<std::pair<std::string, json_value>> object_;
+    // Defined after json_value is complete. std::pair requires complete
+    // element types, and libstdc++ instantiates the destructor while this
+    // struct is still incomplete.
+    struct member;
 
-    const json_value* field(const std::string& name) const
-    {
-        for (const auto& entry : object_)
-        {
-            if (entry.first == name)
-            {
-                return &entry.second;
-            }
-        }
-        return nullptr;
-    }
+    kind                    type_    = kind::null;
+    bool                    boolean_ = false;
+    double                  number_  = 0.0;
+    std::string             string_;
+    std::vector<json_value> array_;
+    std::vector<member>     object_;
+
+    const json_value* field(const std::string& name) const;
 };
+
+struct json_value::member
+{
+    std::string first;
+    json_value  second;
+};
+
+const json_value* json_value::field(const std::string& name) const
+{
+    for (const auto& entry : object_)
+    {
+        if (entry.first == name)
+        {
+            return &entry.second;
+        }
+    }
+    return nullptr;
+}
 
 class json_parser
 {

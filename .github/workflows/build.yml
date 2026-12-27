@@ -12,11 +12,11 @@ jobs:
       matrix:
         # windows-2022, as in toolchains.yml: windows-latest pairs LLVM 20 with the
         # Visual Studio 2026 standard library, which requires Clang 22 or newer.
-        os: [ubuntu-latest, macos-15, windows-2022]
+        # macOS is a separate job so this matrix cannot start more Mac runners
+        # than GitHub's concurrent macOS limit allows.
+        os: [ubuntu-latest, windows-2022]
         compiler: [clang, gcc]
         exclude:
-          - os: macos-15
-            compiler: gcc
           - os: windows-2022
             compiler: gcc
       fail-fast: false
@@ -36,11 +36,6 @@ jobs:
           grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build clang
-
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install cmake ninja
 
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
@@ -74,6 +69,37 @@ jobs:
           cd build
           python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir .
 
+  # GitHub Free, Pro, and Team allow five concurrent macOS jobs. A push starts
+  # this workflow and toolchains.yml together, so Mac jobs stay in separate
+  # capped groups instead of queueing past that limit and being cancelled.
+  build-macos:
+    name: build (macos-15, clang)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install dependencies (macOS)
+        run: |
+          brew install cmake ninja
+
+      - name: Configure CMake (Unix)
+        run: |
+          mkdir build
+          cd build
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --generator Ninja --build-type=Release --c-compiler=clang --cxx-compiler=clang++ --source-dir .. --build-dir .
+
+      - name: Build
+        run: |
+          cd build
+          python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir . --build-type Release
+
+      - name: Run tests
+        run: |
+          cd build
+          python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir .
+
   lint:
     runs-on: ubuntu-latest
 
@@ -89,18 +115,26 @@ jobs:
 
       - name: Install lintrunner
         run: |
-          python -m pip install lint-tool lintrunner==0.12.7
+          # PyPI lint-tool 2026.9.14 has no lint_tool.launcher, which
+          # .lintrunner.toml requires. Pin the revision whose policy this
+          # tree already matches.
+          python -m pip install \
+            "lint-tool @ git+https://github.com/KhwarizmiAnalytix/lint-tool.git@2d287fe20ff3b7acbcdf35003cb882efe052c223" \
+            lintrunner==0.12.7 \
+            colorama \
+            coverage-tool
 
       - name: Install compile and QuantLib tools
         run: |
           grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
-          sudo apt-get update && sudo apt-get install -y ninja-build clang-tidy libquantlib0-dev
+          sudo apt-get update && sudo apt-get install -y ninja-build clang clang-tidy pkg-config libquantlib0-dev
 
       - name: Configure compile commands for clang-tidy
         run: >
-          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build --generator Ninja
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=clang --source-dir . --build-dir build --generator Ninja
           --benchmark=on
           --examples=on
+          --compile-commands=on
 
       - name: Run lintrunner
         run: |
@@ -123,7 +157,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     env:
       CC: ${{ matrix.os == 'ubuntu-latest' && 'gcc' || '' }}
       CXX: ${{ matrix.os == 'ubuntu-latest' && 'g++' || '' }}
@@ -139,15 +173,6 @@ jobs:
           # make apt-get update fail.
           grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
           sudo apt-get update && sudo apt-get install -y ninja-build lcov
-
-      - name: Install tools (macOS)
-        if: matrix.os == 'macos-latest'
-        run: |
-          brew install ninja llvm
-          LLVM_PREFIX="$(brew --prefix llvm)"
-          echo "${LLVM_PREFIX}/bin" >> "$GITHUB_PATH"
-          echo "CC=${LLVM_PREFIX}/bin/clang" >> "$GITHUB_ENV"
-          echo "CXX=${LLVM_PREFIX}/bin/clang++" >> "$GITHUB_ENV"
 
       - name: Install tools (Windows)
         if: matrix.os == 'windows-latest'
@@ -194,7 +219,7 @@ jobs:
       - name: Collect coverage
         run: >
           coverage-tool --build=build
-          --compiler=${{ matrix.os == 'windows-latest' && 'msvc' || (matrix.os == 'macos-latest' && 'clang' || 'gcc') }}
+          --compiler=${{ matrix.os == 'windows-latest' && 'msvc' || 'gcc' }}
 
       - name: Upload HTML report
         uses: actions/upload-artifact@v4
@@ -209,6 +234,55 @@ jobs:
           files: build/coverage_filtered.info
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  coverage-macos:
+    name: Coverage / macos-latest
+    needs: [build-macos]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install tools (macOS)
+        run: |
+          brew install ninja llvm
+          LLVM_PREFIX="$(brew --prefix llvm)"
+          echo "${LLVM_PREFIX}/bin" >> "$GITHUB_PATH"
+          echo "CC=${LLVM_PREFIX}/bin/clang" >> "$GITHUB_ENV"
+          echo "CXX=${LLVM_PREFIX}/bin/clang++" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install coverage-tool
+        run: pip install "git+https://github.com/KhwarizmiAnalytix/coverage-tool.git"
+
+      - name: Configure (Linux/macOS)
+        run: >
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build --generator Ninja
+          --build-type=Debug
+          --benchmark=OFF
+          --coverage=ON
+
+      - name: Build (Linux/macOS)
+        run: python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build
+
+      - name: Test (Linux/macOS)
+        run: python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build
+
+      - name: Collect coverage
+        run: >
+          coverage-tool --build=build
+          --compiler=clang
+
+      - name: Upload HTML report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-html-macos-latest
+          path: build/coverage_report/html
 
   # ---------------------------------------------------------------------------
   # Compiler cache (ccache/sccache/buildcache) and Icecream (icecc) coverage
@@ -233,16 +307,6 @@ jobs:
           - name: linux-icecc
             os: ubuntu-latest
             cmake_flags: --icecc=ON
-          - name: macos-ccache
-            os: macos-latest
-            cmake_flags: --cache=ON --cache-backend=ccache
-          - name: macos-sccache
-            os: macos-latest
-            cmake_flags: --cache=ON --cache-backend=sccache
-            sccache: true
-          - name: macos-icecc
-            os: macos-latest
-            cmake_flags: --icecc=ON
           - name: windows-ccache
             os: windows-latest
             cmake_flags: --cache=ON --cache-backend=ccache
@@ -252,10 +316,6 @@ jobs:
             sccache: true
           - name: linux-buildcache
             os: ubuntu-latest
-            cmake_flags: --cache=ON --cache-backend=buildcache
-            use_buildcache: true
-          - name: macos-buildcache
-            os: macos-latest
             cmake_flags: --cache=ON --cache-backend=buildcache
             use_buildcache: true
           - name: windows-buildcache
@@ -276,16 +336,70 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential cmake ninja-build clang ccache icecc
 
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install cmake ninja ccache icecream
-
       - uses: ilammy/msvc-dev-cmd@v1
         if: runner.os == 'Windows'
 
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
         run: choco install cmake ninja ccache -y
+
+      - name: Set up sccache
+        if: matrix.sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+        with:
+          version: v0.12.0
+
+      - name: Set BuildCache directory
+        if: matrix.use_buildcache
+        shell: bash
+        run: echo "BUILDCACHE_DIR=$RUNNER_TEMP/buildcache-data" >> "$GITHUB_ENV"
+
+      - name: Install BuildCache
+        if: matrix.use_buildcache
+        shell: bash
+        run: python3 .github/scripts/install_buildcache.py --prefix "$RUNNER_TEMP/buildcache-tool"
+
+      - name: Configure
+        run: python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build --generator Ninja --build-type=Release ${{ matrix.cmake_flags }}
+
+      - name: Build
+        run: python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build --build-type Release
+
+      - name: Run tests
+        run: python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build
+
+      - name: Stop the job-local cache server
+        if: always() && matrix.sccache
+        shell: bash
+        run: python3 -c "import shutil, subprocess; shutil.which('sccache') and subprocess.run(['sccache', '--stop-server'], check=False)"
+
+  cache-icecc-macos:
+    name: Cache & Icecc / ${{ matrix.name }}
+    needs: [build-macos]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - name: macos-ccache
+            cmake_flags: --cache=ON --cache-backend=ccache
+          - name: macos-sccache
+            cmake_flags: --cache=ON --cache-backend=sccache
+            sccache: true
+          - name: macos-icecc
+            cmake_flags: --icecc=ON
+          - name: macos-buildcache
+            cmake_flags: --cache=ON --cache-backend=buildcache
+            use_buildcache: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install dependencies (macOS)
+        run: brew install cmake ninja ccache icecream
 
       - name: Set up sccache
         if: matrix.sccache

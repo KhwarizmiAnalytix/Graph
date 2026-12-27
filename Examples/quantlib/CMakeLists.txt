@@ -9,8 +9,12 @@ else()
   find_package(PkgConfig QUIET)
   if(PkgConfig_FOUND)
     # Do not use IMPORTED_TARGET: QuantLib's .pc file injects -std=c++17, which
-    # would override this project's C++20 requirement.
+    # would override this project's C++20 requirement. Homebrew accepts
+    # QuantLib; Debian/Ubuntu ships quantlib.pc.
     pkg_check_modules(QuantLib QUIET QuantLib)
+    if(NOT QuantLib_FOUND)
+      pkg_check_modules(QuantLib QUIET quantlib)
+    endif()
     if(QuantLib_FOUND)
       set(_xgraph_quantlib_found TRUE)
     endif()
