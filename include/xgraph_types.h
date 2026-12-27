@@ -20,6 +20,22 @@ namespace xgraph
 /// Dense, sequentially-assigned identifier for a node within one xgraph_builder.
 using node_id = std::size_t;
 
+/// Identity of one frozen graph. Assigned when xgraph_builder::build() succeeds.
+using graph_id = std::uint64_t;
+
+/**
+ * @brief A node together with the graph that owns it.
+ *
+ * node_id values are local to a graph. Passing a handle into a session checks
+ * that the graph matches, so an id from another graph cannot silently name a
+ * different node. The scheduler still uses compact node_id values internally.
+ */
+struct node_handle
+{
+    graph_id graph_ = 0;
+    node_id  node_  = 0;
+};
+
 /**
  * @brief A node's unit of work.
  *

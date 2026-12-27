@@ -20,6 +20,7 @@
 #include "xgraph_builder.h"
 #include "xgraph_dependency_graph.h"
 #include "xgraph_executor.h"
+#include "xgraph_session.h"
 #include "xgraph_types.h"
 
 using namespace xgraph;
@@ -501,4 +502,54 @@ TEST(XGraphExecutor, non_standard_exception_fails_the_node_by_name)
     EXPECT_EQ(status.code(), xgraph_execution_status_code::node_failed);
     EXPECT_EQ(status.failed_node(), a);
     EXPECT_NE(status.message().find("\"calibration\""), std::string::npos) << status.message();
+}
+
+TEST(XGraphExecutor, shared_concurrency_budget_still_completes)
+{
+    auto budget = std::make_shared<xgraph_concurrency_budget>(1);
+
+    xgraph_builder builder;
+    const node_id  a = builder.add_node("a", [](const node_inputs&) -> std::any { return 1; });
+    const node_id  b = builder.add_node("b", [](const node_inputs&) -> std::any { return 2; });
+    const node_id  c = builder.add_node(
+        "c", [](const node_inputs& in) -> std::any { return in.get<int>(0) + in.get<int>(1); });
+    builder.depends_on(c, a).depends_on(c, b);
+    std::shared_ptr<xgraph_dependency_graph> graph;
+    ASSERT_TRUE(builder.build(graph).ok());
+
+    xgraph_executor_options options;
+    options.number_of_threads  = 4;
+    options.concurrency_budget = budget;
+    xgraph_executor first(options);
+    xgraph_executor second(options);
+    xgraph_session  left(graph, first);
+    xgraph_session  right(graph, second);
+
+    auto one = std::async(std::launch::async, [&] { return left.evaluate({c}); });
+    auto two = std::async(std::launch::async, [&] { return right.evaluate({c}); });
+    ASSERT_TRUE(one.get().ok());
+    ASSERT_TRUE(two.get().ok());
+    EXPECT_EQ(std::any_cast<int>(*left.result(c)), 3);
+    EXPECT_EQ(std::any_cast<int>(*right.result(c)), 3);
+}
+
+TEST(XGraphExecutor, zero_helper_budget_runs_on_the_caller)
+{
+    auto budget = std::make_shared<xgraph_concurrency_budget>(0);
+
+    xgraph_builder builder;
+    const node_id  a = builder.add_node("a", [](const node_inputs&) -> std::any { return 4; });
+    const node_id  b =
+        builder.add_node("b", [](const node_inputs& in) -> std::any { return in.get<int>(0) + 1; });
+    builder.depends_on(b, a);
+    std::shared_ptr<xgraph_dependency_graph> graph;
+    ASSERT_TRUE(builder.build(graph).ok());
+
+    xgraph_executor_options options;
+    options.number_of_threads  = 4;
+    options.concurrency_budget = budget;
+    xgraph_executor executor(options);
+    xgraph_session  session(graph, executor);
+    ASSERT_TRUE(session.evaluate({b}).ok());
+    EXPECT_EQ(std::any_cast<int>(*session.result(b)), 5);
 }

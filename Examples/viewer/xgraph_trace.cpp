@@ -242,8 +242,9 @@ void xgraph_trace::clear()
     edge_count_   = 0;
     longest_path_ = 0;
     run_          = captured_run{};
-    have_t0_      = false;
-    t0_us_        = 0;
+    previous_runs_.clear();
+    have_t0_ = false;
+    t0_us_   = 0;
 }
 
 void xgraph_trace::capture_graph(const xgraph_dependency_graph& graph)
@@ -303,6 +304,10 @@ void xgraph_trace::capture_session(const xgraph_session& session, const xgraph_v
 void xgraph_trace::begin_run(std::uint64_t run_id, std::vector<node_id> targets)
 {
     const std::lock_guard<std::mutex> lock(mutex_);
+    if (!run_.events_.empty() || !run_.status_.empty())
+    {
+        previous_runs_.push_back(run_);
+    }
     run_          = captured_run{};
     run_.run_id_  = run_id;
     run_.targets_ = std::move(targets);
@@ -361,6 +366,23 @@ void xgraph_trace::end_run(const xgraph_execution_status& status)
         run_.has_failed_node_ = true;
         run_.failed_node_     = status.failed_node();
     }
+    run_.duration_us_.assign(nodes_.size(), -1);
+    std::vector<std::int64_t> started(nodes_.size(), -1);
+    for (const captured_event& event : run_.events_)
+    {
+        if (event.node_ >= nodes_.size())
+        {
+            continue;
+        }
+        if (event.state_ == xgraph_node_state::started)
+        {
+            started[event.node_] = event.t_us_;
+        }
+        else if (started[event.node_] >= 0)
+        {
+            run_.duration_us_[event.node_] = event.t_us_ - started[event.node_];
+        }
+    }
 }
 
 std::string xgraph_trace::to_json(bool pretty) const
@@ -371,7 +393,7 @@ std::string xgraph_trace::to_json(bool pretty) const
     json.key("format");
     json.string("xgraph-trace");
     json.key("version");
-    json.number(1);
+    json.number(2);
 
     json.key("graph");
     json.begin_object();
@@ -487,9 +509,92 @@ std::string xgraph_trace::to_json(bool pretty) const
         json.end_object();
     }
     json.end_array();
+    json.key("durations_us");
+    json.begin_array();
+    for (const std::int64_t duration : run_.duration_us_)
+    {
+        json.number(duration);
+    }
+    json.end_array();
     json.end_object();
 
+    json.key("runs");
+    json.begin_array();
+    for (const captured_run& previous : previous_runs_)
+    {
+        json.begin_object();
+        json.key("run_id");
+        json.number_u(previous.run_id_);
+        json.key("status");
+        json.string(previous.status_.empty() ? "idle" : previous.status_);
+        json.key("message");
+        json.string(previous.message_);
+        json.end_object();
+    }
+    json.begin_object();
+    json.key("run_id");
+    json.number_u(run_.run_id_);
+    json.key("status");
+    json.string(run_.status_.empty() ? "idle" : run_.status_);
+    json.key("message");
+    json.string(run_.message_);
     json.end_object();
+    json.end_array();
+
+    json.end_object();
+    std::string text = json.str();
+    if (pretty)
+    {
+        text += '\n';
+    }
+    return text;
+}
+
+std::string xgraph_trace::to_chrome_trace(bool pretty) const
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    json_writer                       json(pretty);
+    json.begin_array();
+    const auto write_run = [&](const captured_run& run)
+    {
+        std::vector<std::int64_t> started(nodes_.size(), -1);
+        for (const captured_event& event : run.events_)
+        {
+            if (event.node_ >= nodes_.size())
+            {
+                continue;
+            }
+            if (event.state_ == xgraph_node_state::started)
+            {
+                started[event.node_] = event.t_us_;
+                continue;
+            }
+            if (started[event.node_] < 0)
+            {
+                continue;
+            }
+            json.begin_object();
+            json.key("name");
+            json.string(event.name_);
+            json.key("ph");
+            json.string("X");
+            json.key("ts");
+            json.number(started[event.node_]);
+            json.key("dur");
+            json.number(event.t_us_ - started[event.node_]);
+            json.key("pid");
+            json.number_u(run.run_id_);
+            json.key("tid");
+            json.number_u(event.node_);
+            json.end_object();
+        }
+    };
+    for (const captured_run& previous : previous_runs_)
+    {
+        write_run(previous);
+    }
+    write_run(run_);
+    json.end_array();
     std::string text = json.str();
     if (pretty)
     {

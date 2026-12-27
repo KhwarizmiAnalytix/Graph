@@ -24,8 +24,12 @@ namespace xgraph
  * caller's node.
  *
  * `ready()` and `wait()` may be called from the executor threads. `wait()`
- * reports failure by throwing. The default `on_complete` waits, then invokes
- * the callback; a backend that can notify without blocking should override it.
+ * reports failure by throwing. After `ready()` is true, `wait()` must still
+ * report the outcome: success by returning, failure by throwing. `wait()` may
+ * be called more than once and must report the same outcome each time. The
+ * default `on_complete` waits, then invokes the callback; a backend that can
+ * notify without blocking should override it. If `on_complete` throws, XGraph
+ * still calls `wait()` so a registration error cannot hide a device failure.
  */
 class XGRAPH_VISIBILITY device_completion
 {
@@ -42,8 +46,8 @@ public:
      * @brief Invokes `cb` when the device work finishes.
      *
      * The default implementation calls `wait()` and then `cb`. Override this
-     * to register a backend callback so a CPU worker need not block. `cb` may
-     * run on a backend thread.
+     * to register a backend callback so a waiter thread need not block. `cb`
+     * may run on a backend thread. `cb` is invoked at most once by XGraph.
      */
     XGRAPH_API virtual void on_complete(std::function<void()> cb);
 };

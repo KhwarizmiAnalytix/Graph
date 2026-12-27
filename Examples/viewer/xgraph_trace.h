@@ -49,6 +49,9 @@ public:
 
     bool write(const std::string& path, bool pretty = true) const;
 
+    /// Chrome Trace / Perfetto event array for the recorded runs.
+    std::string to_chrome_trace(bool pretty = true) const;
+
     const xgraph_dependency_graph* graph() const { return graph_; }
 
 private:
@@ -84,6 +87,7 @@ private:
         node_id                          failed_node_     = 0;
         std::vector<captured_event>      events_;
         std::vector<xgraph_node_outcome> outcomes_;
+        std::vector<std::int64_t>        duration_us_;
     };
 
     const xgraph_dependency_graph* graph_ = nullptr;
@@ -94,10 +98,11 @@ private:
     std::size_t                    edge_count_   = 0;
     std::uint32_t                  longest_path_ = 0;
 
-    captured_run       run_;
-    mutable std::mutex mutex_;
-    std::int64_t       t0_us_   = 0;
-    bool               have_t0_ = false;
+    captured_run              run_;
+    std::vector<captured_run> previous_runs_;
+    mutable std::mutex        mutex_;
+    std::int64_t              t0_us_   = 0;
+    bool                      have_t0_ = false;
 };
 
 }  // namespace xgraph

@@ -42,7 +42,8 @@ namespace xgraph
  * A result is reused until one of its inputs is set again, so node work must
  * be a pure function of its inputs.
  *
- * The executor must outlive the session. One session is not thread-safe.
+ * The executor must outlive the session, unless evaluate() is given another
+ * executor that outlives that call. One session is not thread-safe.
  */
 class XGRAPH_VISIBILITY xgraph_session
 {
@@ -58,6 +59,25 @@ public:
      */
     XGRAPH_API bool set_input(node_id input, std::any value);
 
+    /// Same as set_input(node_id), but rejects a handle from another graph.
+    XGRAPH_API bool set_input(node_handle input, std::any value);
+
+    /// One input update for set_inputs().
+    struct input_update
+    {
+        node_id  node_ = 0;
+        std::any value_;
+    };
+
+    /**
+     * @brief Sets several inputs, then drops every result that depends on any
+     * of them, in one invalidation pass.
+     *
+     * Returns false and changes nothing if any id is not an input of this
+     * graph. Duplicate ids keep the last value.
+     */
+    XGRAPH_API bool set_inputs(const std::vector<input_update>& updates);
+
     /**
      * @brief Computes `targets` and whatever they need that is missing.
      *
@@ -70,6 +90,11 @@ public:
     XGRAPH_API xgraph_execution_status evaluate(
         const std::vector<node_id>& targets, const xgraph_evaluate_options& options = {});
 
+    /// Evaluates on `executor` instead of the executor given at construction.
+    XGRAPH_API xgraph_execution_status evaluate(xgraph_executor& executor,
+        const std::vector<node_id>&                              targets,
+        const xgraph_evaluate_options&                           options = {});
+
     /**
      * @brief The value of a node, or nullptr if the session has none: it was
      * never evaluated, it failed or was skipped, or an input changed since.
@@ -80,7 +105,14 @@ public:
 
     const xgraph_dependency_graph& graph() const { return *graph_; }
 
+    /// Handle for `id` on this session's graph.
+    node_handle handle(node_id id) const { return graph_->handle(id); }
+
 private:
+    xgraph_execution_status evaluate_with(xgraph_executor& executor,
+        const std::vector<node_id>&                        targets,
+        const xgraph_evaluate_options&                     options);
+
     std::shared_ptr<const xgraph_dependency_graph> graph_;
     xgraph_executor*                               executor_;
 

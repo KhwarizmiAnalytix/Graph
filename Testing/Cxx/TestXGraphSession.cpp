@@ -159,6 +159,46 @@ TEST(XGraphSession, input_without_a_value_is_reported_and_can_be_supplied)
     EXPECT_EQ(market.discount_runs_.load(), 1);
 }
 
+TEST(XGraphSession, handle_from_another_graph_is_rejected)
+{
+    two_curve_market first;
+    two_curve_market second;
+    xgraph_executor  executor;
+    xgraph_session   session(first.graph_, executor);
+    EXPECT_FALSE(session.set_input(second.graph_->handle(second.discount_quote_), 1.0));
+    ASSERT_TRUE(session.set_input(session.handle(first.discount_quote_), 1.0));
+    EXPECT_EQ(value_of(session, first.discount_quote_), 1.0);
+}
+
+TEST(XGraphSession, batch_input_update_invalidates_once)
+{
+    two_curve_market market;
+    xgraph_executor  executor;
+    xgraph_session   session(market.graph_, executor);
+    ASSERT_TRUE(session.set_input(market.discount_quote_, 1.0));
+    ASSERT_TRUE(session.set_input(market.forecast_quote_, 2.0));
+    ASSERT_TRUE(session.evaluate({market.price_}).ok());
+    EXPECT_EQ(market.price_runs_.load(), 1);
+
+    ASSERT_TRUE(session.set_inputs({{market.discount_quote_, 3.0}, {market.forecast_quote_, 4.0}}));
+    EXPECT_EQ(session.result(market.price_), nullptr);
+    ASSERT_TRUE(session.evaluate({market.price_}).ok());
+    EXPECT_EQ(market.price_runs_.load(), 2);
+    EXPECT_FALSE(session.set_inputs({{market.discount_, 1.0}}));
+}
+
+TEST(XGraphSession, evaluate_can_use_another_executor)
+{
+    two_curve_market market;
+    xgraph_executor  first;
+    xgraph_executor  second(xgraph_executor_options{2});
+    xgraph_session   session(market.graph_, first);
+    ASSERT_TRUE(session.set_input(market.discount_quote_, 1.0));
+    ASSERT_TRUE(session.set_input(market.forecast_quote_, 2.0));
+    ASSERT_TRUE(session.evaluate(second, {market.price_}).ok());
+    EXPECT_EQ(market.price_runs_.load(), 1);
+}
+
 TEST(XGraphSession, rejects_nodes_that_are_not_inputs_or_not_in_the_graph)
 {
     two_curve_market market;

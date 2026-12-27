@@ -5,7 +5,7 @@
 cmake_minimum_required(VERSION 3.22)
 cmake_policy(SET CMP0069 NEW)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  project(XGraph VERSION 1.0.0 LANGUAGES CXX C)
+  project(XGraph VERSION 1.1.0 LANGUAGES CXX C)
   set(XGRAPH_STANDALONE ON)
   include(CTest)
   enable_testing()

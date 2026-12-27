@@ -123,6 +123,9 @@ builder.add_async_node("gemm",
 A null completion means the node is done when work returns, the same as a CPU
 node. After launch, the CPU worker is free to run other ready nodes.
 `started` is emitted at launch and `succeeded` only after completion.
+After the completion callback, XGraph always calls `wait()` so a failed
+device operation cannot be recorded as success. The launching worker finishes
+its bookkeeping before the node is marked complete.
 
 The caller guarantees two things XGraph cannot check:
 
@@ -164,6 +167,7 @@ std::optional<xgraph::recipe<int>> chain(const int n)
 const auto found = xgraph::discover<int>({1000}, chain);
 ```
 
+A recipe may set `async_work_` instead of `work_`. Setting both is rejected.
 The rule is called once per key, so a key that many others need is one node.
 The result holds the frozen graph and `find(key)`. If there is no graph, it
 holds every key without a rule with a path to it, or the keys on one cycle. The
@@ -173,8 +177,11 @@ for a key and try another when that fails; it decides from its own data.
 ## Evaluating
 
 A session holds the values of one graph. `set_input()` sets an input and drops
-every result computed from it. `evaluate(targets)` computes what the targets
-need and the session does not have. `result(id)` returns a value, or null.
+every result computed from it. `set_inputs()` applies several inputs and then
+invalidates once. `set_input(node_handle, value)` rejects a handle from another
+graph. `evaluate(targets)` computes what the targets need and the session does
+not have. `evaluate(executor, targets)` runs on another executor.
+`result(id)` returns a value, or null.
 
 Copying a session copies pointers, not results. One session is not thread-safe,
 but copies may be evaluated on different threads at once. Setting an input to
@@ -217,6 +224,12 @@ options.submit = [&](std::function<void()> f) { arena.enqueue(std::move(f)); };
 ```
 
 A run finishes even if `submit` never runs what it is given.
+
+`concurrency_budget` shares a helper-thread cap across executors. Calling
+threads still participate, so a nested evaluation can always advance.
+`max_inflight_async` bounds launched async nodes that have not finished;
+`0` means no limit. Completion waiters run on a waiter thread, not on the
+CPU helper pool.
 
 A node waits only for its inputs. Each run starts with the nodes that have none,
 and a finished node releases those that waited for it. An async node is finished
@@ -334,6 +347,9 @@ python3 Examples/viewer/serve.py --trace run.json
 ```
 
 `xgraph_trace` lives in `Examples/viewer`, not in the installed library.
+Trace format version 2 keeps one current `run` and also lists `runs`.
+`to_chrome_trace()` writes Chrome Trace events. See
+[migration-1.1.md](migration-1.1.md).
 
 ## Building and testing
 
@@ -359,5 +375,5 @@ embedded XGraph.
 - Running out of memory while a failure is recorded ends the process.
 - Node ids and edge counts are stored in 32 bits and are not checked against
   that bound.
-- A session accepts the id of a node from another graph and uses the node with
-  that number.
+- `set_input(node_id)` still accepts an in-range id from another graph.
+  `set_input(node_handle)` rejects a handle whose graph id does not match.

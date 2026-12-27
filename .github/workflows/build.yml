@@ -12,10 +12,10 @@ jobs:
       matrix:
         # windows-2022, as in toolchains.yml: windows-latest pairs LLVM 20 with the
         # Visual Studio 2026 standard library, which requires Clang 22 or newer.
-        os: [ubuntu-latest, macos-latest, windows-2022]
+        os: [ubuntu-latest, macos-15, windows-2022]
         compiler: [clang, gcc]
         exclude:
-          - os: macos-latest
+          - os: macos-15
             compiler: gcc
           - os: windows-2022
             compiler: gcc
@@ -75,7 +75,6 @@ jobs:
           python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir .
 
   lint:
-    if: false  # Lint disabled in CI; remove this line to re-enable.
     runs-on: ubuntu-latest
 
     steps:
@@ -96,7 +95,7 @@ jobs:
         run: |
           lintrunner --version
           lintrunner init
-          lintrunner --all-files --show-stats
+          lintrunner --all-files
 
   # ---------------------------------------------------------------------------
   # Coverage: gcc/gcov+lcov (Linux), Homebrew LLVM/clang (macOS), MSVC/OpenCppCoverage

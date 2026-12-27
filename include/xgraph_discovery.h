@@ -14,19 +14,22 @@
 #include <vector>
 
 #include "xgraph_builder.h"
+#include "xgraph_completion.h"
 #include "xgraph_dependency_graph.h"
 #include "xgraph_types.h"
 
 namespace xgraph
 {
 
-/// What a rule says a key needs. Without work and needs, the key is an input
-/// (see xgraph_builder::add_input).
+/// What a rule says a key needs. Without work, async work and needs, the key
+/// is an input (see xgraph_builder::add_input). Set either work_ or
+/// async_work_, not both.
 template <class Key> struct recipe
 {
     std::string      name_;
     std::vector<Key> needs_;  ///< the inputs of the work, in this order
     node_work        work_;
+    async_node_work  async_work_;
 };
 
 /// A key no rule covers, and one way from a target to it.
@@ -139,7 +142,21 @@ discovered<Key, Hash, Equal> discover(const std::vector<Key>& targets, const Rul
             result.missing_.push_back(std::move(missing));
             continue;
         }
-        ids[i] = builder.add_node(std::move(e.recipe_->name_), std::move(e.recipe_->work_));
+        if (e.recipe_->work_ && e.recipe_->async_work_)
+        {
+            result.status_ = xgraph_status::failure(xgraph_build_status_code::missing_work,
+                "recipe \"" + e.recipe_->name_ + "\" has both work and async work");
+            return result;
+        }
+        if (e.recipe_->async_work_)
+        {
+            ids[i] = builder.add_async_node(
+                std::move(e.recipe_->name_), std::move(e.recipe_->async_work_));
+        }
+        else
+        {
+            ids[i] = builder.add_node(std::move(e.recipe_->name_), std::move(e.recipe_->work_));
+        }
         result.nodes_.emplace(e.key_, ids[i]);
     }
 

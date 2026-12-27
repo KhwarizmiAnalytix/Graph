@@ -4,6 +4,7 @@
 #include "xgraph_builder.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <numeric>
 #include <queue>
@@ -145,14 +146,17 @@ xgraph_status xgraph_builder::build(std::shared_ptr<xgraph_dependency_graph>& ou
                 { return std::max(current, priority[target] + 1); });
         });
 
-    out =
-        std::shared_ptr<xgraph_dependency_graph>(new xgraph_dependency_graph(std::move(built_nodes),
-            std::move(topological_order),
-            std::move(succ_offsets),
-            std::move(succ),
-            std::move(dep_offsets),
-            std::move(dep),
-            std::move(priority)));
+    static std::atomic<graph_id> last_graph_id{0};
+    const graph_id               id = last_graph_id.fetch_add(1, std::memory_order_relaxed) + 1;
+
+    out = std::shared_ptr<xgraph_dependency_graph>(new xgraph_dependency_graph(id,
+        std::move(built_nodes),
+        std::move(topological_order),
+        std::move(succ_offsets),
+        std::move(succ),
+        std::move(dep_offsets),
+        std::move(dep),
+        std::move(priority)));
     return xgraph_status::success();
 }
 

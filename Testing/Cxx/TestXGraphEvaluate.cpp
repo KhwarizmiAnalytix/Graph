@@ -17,6 +17,7 @@
 #include "XGraphTest.h"
 #include "xgraph_builder.h"
 #include "xgraph_call.h"
+#include "xgraph_completion.h"
 #include "xgraph_discovery.h"
 #include "xgraph_executor.h"
 #include "xgraph_session.h"
@@ -442,6 +443,54 @@ TEST(XGraphDiscovery, needs_without_work_are_rejected)
     const auto found = discover<int>({0}, rule);
     EXPECT_FALSE(found.ok());
     EXPECT_EQ(found.status_.code(), xgraph_build_status_code::missing_work);
+}
+
+TEST(XGraphDiscovery, async_recipe_runs_through_completion)
+{
+    class ready_now : public device_completion
+    {
+    public:
+        bool ready() const override { return true; }
+        void wait() override {}
+    };
+
+    const auto rule = [](const int key) -> std::optional<recipe<int>>
+    {
+        if (key == 0)
+        {
+            return recipe<int>{"0", {}, {}};
+        }
+        recipe<int> made;
+        made.name_       = "1";
+        made.needs_      = {0};
+        made.async_work_ = [](const node_inputs& in) -> async_result
+        { return {in.get<int>(0) + 1, std::make_shared<ready_now>()}; };
+        return made;
+    };
+    const auto found = discover<int>({1}, rule);
+    ASSERT_TRUE(found.ok());
+    xgraph_executor executor(xgraph_executor_options{1});
+    xgraph_session  session(found.graph_, executor);
+    session.set_input(node_of(found, 0), 4);
+    ASSERT_TRUE(session.evaluate({node_of(found, 1)}).ok());
+    EXPECT_EQ(std::any_cast<int>(*session.result(node_of(found, 1))), 5);
+}
+
+TEST(XGraphDiscovery, recipe_with_work_and_async_work_is_rejected)
+{
+    const auto rule = [](const int) -> std::optional<recipe<int>>
+    {
+        recipe<int> made;
+        made.name_       = "both";
+        made.work_       = [](const node_inputs&) -> std::any { return 1; };
+        made.async_work_ = [](const node_inputs&) -> async_result { return {1, nullptr}; };
+        return made;
+    };
+    const auto found = discover<int>({0}, rule);
+    EXPECT_FALSE(found.ok());
+    EXPECT_EQ(found.status_.code(), xgraph_build_status_code::missing_work);
+    EXPECT_NE(found.status_.message().find("both work and async work"), std::string::npos)
+        << found.status_.message();
 }
 
 TEST(XGraphDiscovery, what_a_rule_throws_reaches_the_caller)

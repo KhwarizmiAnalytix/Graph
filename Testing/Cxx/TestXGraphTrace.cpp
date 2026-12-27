@@ -127,4 +127,6 @@ TEST(XGraphTrace, records_failure_and_skipped_dependents)
     EXPECT_NE(json.find("\"state\":\"failed\""), std::string::npos);
     EXPECT_NE(json.find("\"state\":\"skipped\""), std::string::npos);
     EXPECT_NE(json.find("boom"), std::string::npos);
+    EXPECT_NE(json.find("\"version\":2"), std::string::npos);
+    EXPECT_NE(trace.to_chrome_trace(false).find("\"ph\":\"X\""), std::string::npos);
 }

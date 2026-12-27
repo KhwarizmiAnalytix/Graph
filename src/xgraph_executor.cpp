@@ -27,6 +27,85 @@ struct xgraph_executor::worker_pool : threaded_callback_queue
 {
 };
 
+/// One thread that runs completion waiters, so helper threads stay free.
+struct xgraph_executor::completion_pool
+{
+    completion_pool() : thread_([this] { loop(); }) {}
+
+    ~completion_pool()
+    {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+        }
+        cv_.notify_one();
+        if (thread_.joinable())
+        {
+            thread_.join();
+        }
+    }
+
+    void push(std::function<void()> task)
+    {
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            tasks_.push_back(std::move(task));
+        }
+        cv_.notify_one();
+    }
+
+private:
+    void loop()
+    {
+        for (;;)
+        {
+            std::function<void()> task;
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                cv_.wait(lock, [this] { return stop_ || !tasks_.empty(); });
+                if (tasks_.empty())
+                {
+                    return;
+                }
+                task = std::move(tasks_.front());
+                tasks_.pop_front();
+            }
+            task();
+        }
+    }
+
+    std::mutex                       mutex_;
+    std::condition_variable          cv_;
+    std::list<std::function<void()>> tasks_;
+    bool                             stop_ = false;
+    std::thread                      thread_;
+};
+
+xgraph_concurrency_budget::xgraph_concurrency_budget(int max_helpers)
+    : max_helpers_(max_helpers > 0 ? max_helpers : 0)
+{
+}
+
+bool xgraph_concurrency_budget::try_acquire()
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (used_ >= max_helpers_)
+    {
+        return false;
+    }
+    ++used_;
+    return true;
+}
+
+void xgraph_concurrency_budget::release()
+{
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (used_ > 0)
+    {
+        --used_;
+    }
+}
+
 namespace
 {
 
@@ -80,6 +159,16 @@ struct xgraph_executor::run_state
         bool          operator<(const ready_item& other) const { return priority < other.priority; }
     };
 
+    struct async_progress
+    {
+        std::shared_ptr<device_completion> done;
+        std::exception_ptr                 error;
+        std::string                        message;
+        bool                               launch_finished = false;
+        bool                               device_finished = false;
+        bool                               finalized       = false;
+    };
+
     /// Schedules the nodes flagged in `missing`. The values they read from
     /// outside the run are shared, not copied.
     run_state(const xgraph_dependency_graph&          graph,
@@ -90,7 +179,8 @@ struct xgraph_executor::run_state
         const xgraph_executor_options&                executor_options)
         : g(graph), options(executor_options), scheduled(missing), stop(evaluate_options.stop),
           run_id(evaluate_options.run_id), remaining(graph.node_count(), 0),
-          results(graph.node_count()), state(graph.node_count(), 0), inflight(graph.node_count())
+          results(graph.node_count()), state(graph.node_count(), 0), inflight(graph.node_count()),
+          progress(graph.node_count())
     {
         const std::size_t count = g.node_count();
         for (node_id id = 0; id < count; ++id)
@@ -143,15 +233,24 @@ struct xgraph_executor::run_state
     }
 
     /// Marks a node as having no result and reports it.
-    void set_outcome(node_id id,
-        xgraph_node_state    what,
-        std::exception_ptr   error   = nullptr,
-        std::string          message = {})
+    void set_outcome(node_id      id,
+        xgraph_node_state         what,
+        const std::exception_ptr& error   = nullptr,
+        std::string               message = {})
+    {
+        record_outcome(id, what, error, std::move(message));
+        emit(id, what, error);
+    }
+
+    /// Records the outcome without calling the observer.
+    void record_outcome(node_id   id,
+        xgraph_node_state         what,
+        const std::exception_ptr& error   = nullptr,
+        std::string               message = {})
     {
         state[id] = static_cast<char>(what);
-        emit(id, what, error);
         const std::lock_guard<std::mutex> lock(outcome_mutex);
-        outcomes.push_back({id, what, std::move(error), std::move(message)});
+        outcomes.push_back({id, what, error, std::move(message)});
     }
 
     void fail(node_id id, const std::string& message)
@@ -171,9 +270,21 @@ struct xgraph_executor::run_state
     /// for device completion.
     bool execute_node(node_id id);
 
+    /// True when this ready node is async and the in-flight limit is reached.
+    bool async_launch_blocked(node_id id) const;
+
     /// Records a launched async node and arranges for its completion to finish
     /// the node without occupying the launching worker.
     void arm_async(node_id id, const std::shared_ptr<device_completion>& done);
+
+    /// Marks launch bookkeeping done and finalizes if the device is also done.
+    void finish_launch(node_id id);
+
+    /// Marks the device done and finalizes if launch bookkeeping is also done.
+    void finish_device(node_id id, std::exception_ptr error, std::string message);
+
+    /// Completes the node once both launch and device are done. Exactly once.
+    void try_finalize_async(node_id id);
 
     /// True when a queued waiter has not yet been claimed.
     bool has_unstarted_waiter() const;
@@ -232,9 +343,16 @@ struct xgraph_executor::run_state
     // Guarded by scheduler::mutex_.
     std::vector<ready_item> ready_heap;
 
+    // Async nodes waiting for an in-flight slot. Guarded by scheduler::mutex_.
+    std::vector<node_id> deferred_async;
+
     // Finished nodes; the run is done when this reaches total_to_run. Guarded
     // by scheduler::mutex_.
     std::size_t completed = 0;
+
+    // Workers inside work_on. The caller returns only when completed and this
+    // are both done, so run_state stays alive while a launcher finishes.
+    int active = 0;
 
     // Where the calling thread waits for work or for the end of the run.
     std::condition_variable caller_cv;
@@ -251,6 +369,8 @@ struct xgraph_executor::run_state
     // Completions of async nodes that have launched and not yet finished.
     // Guarded by scheduler::mutex_.
     std::vector<std::shared_ptr<device_completion>> inflight;
+    std::vector<async_progress>                     progress;
+    int                                             inflight_count = 0;
 
     struct pending_wait
     {
@@ -262,6 +382,7 @@ struct xgraph_executor::run_state
 
     scheduler*                 owner = nullptr;
     std::shared_ptr<scheduler> owner_life;
+    completion_pool*           completions = nullptr;
 };
 
 bool xgraph_executor::run_state::invoke(node_id id)
@@ -358,7 +479,17 @@ bool xgraph_executor::run_state::execute_node(node_id id)
             }
         }
     }
+    if (!finished)
+    {
+        finish_launch(id);
+    }
     return finished;
+}
+
+bool xgraph_executor::run_state::async_launch_blocked(node_id id) const
+{
+    return options.max_inflight_async > 0 && g.node_at(id).async_work_ &&
+           inflight_count >= options.max_inflight_async;
 }
 
 /// Shares the threads between runs. A helper is a callable handed to submit_:
@@ -389,20 +520,21 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
             run.caller_cv.wait(lock,
                 [&run]
                 {
-                    return !run.ready_heap.empty() || run.completed == run.total_to_run ||
+                    return has_runnable_ready(run) ||
+                           (run.completed == run.total_to_run && run.active == 0) ||
                            run.has_unstarted_waiter();
                 });
-            if (run.completed == run.total_to_run)
+            if (run.completed == run.total_to_run && run.active == 0)
             {
                 return;
             }
-            if (!run.ready_heap.empty())
+            if (has_runnable_ready(run))
             {
                 work_on(lock, run, pop_ready(run), true);
                 continue;
             }
             // No ready node: wait for one in-flight completion on this thread
-            // when no helper has taken that waiter.
+            // when the completion pool has not taken that waiter.
             std::function<void()> waiter = run.take_unstarted_waiter();
             if (waiter)
             {
@@ -412,6 +544,8 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
             }
         }
     }
+
+    static bool has_runnable_ready(const run_state& run) { return !run.ready_heap.empty(); }
 
     /// The body of a helper.
     void help()
@@ -435,22 +569,43 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
             helping = outer;
         }
         --helpers_;
+        if (budget_)
+        {
+            budget_->release();
+        }
     }
 
     /// Runs `id`, then whatever it makes ready in the same run. Enters and
     /// leaves with `lock` held. Once it has counted the run's last node, it
     /// no longer touches `run`.
+    void leave_work(run_state& run, bool is_caller)
+    {
+        --run.active;
+        if (run.completed == run.total_to_run && run.active == 0 && !is_caller)
+        {
+            run.caller_cv.notify_one();
+        }
+    }
+
     void work_on(std::unique_lock<std::mutex>& lock, run_state& run, node_id id, bool is_caller)
     {
+        ++run.active;
         for (;;)
         {
+            if (run.async_launch_blocked(id))
+            {
+                run.deferred_async.push_back(id);
+                leave_work(run, is_caller);
+                return;
+            }
             lock.unlock();
             const bool finished = run.execute_node(id);
             lock.lock();
             if (!finished)
             {
                 // Device work is in flight. This worker is free; completion
-                // will release successors.
+                // will release successors after launch bookkeeping is done.
+                leave_work(run, is_caller);
                 return;
             }
 
@@ -465,14 +620,12 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
             }
             if (++run.completed == run.total_to_run)
             {
-                if (!is_caller)
-                {
-                    run.caller_cv.notify_one();
-                }
+                leave_work(run, is_caller);
                 return;
             }
             if (added == 0)
             {
+                leave_work(run, is_caller);
                 return;
             }
 
@@ -520,10 +673,23 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
 
     int reserve_helpers(std::size_t nodes)
     {
-        const int free   = max_helpers_ - helpers_;
-        const int wanted = static_cast<int>(std::min(nodes, static_cast<std::size_t>(free)));
-        helpers_ += wanted;
-        return wanted;
+        int free = max_helpers_ - helpers_;
+        if (budget_)
+        {
+            free = std::min(free, budget_->max_helpers());
+        }
+        int wanted = static_cast<int>(std::min(nodes, static_cast<std::size_t>(std::max(free, 0))));
+        int reserved = 0;
+        for (int i = 0; i < wanted; ++i)
+        {
+            if (budget_ && !budget_->try_acquire())
+            {
+                break;
+            }
+            ++reserved;
+        }
+        helpers_ += reserved;
+        return reserved;
     }
 
     /// Hands out `count` reserved helpers. Called without mutex_.
@@ -540,6 +706,10 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
                 // The calling thread does the work instead.
                 const std::lock_guard<std::mutex> lock(mutex_);
                 --helpers_;
+                if (budget_)
+                {
+                    budget_->release();
+                }
             }
         }
     }
@@ -547,54 +717,74 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
     /// Marks an async node finished and releases its successors. Called from
     /// a completion waiter or a backend callback, without mutex_ held.
     void complete_async(
-        run_state& run, node_id id, std::exception_ptr error, const std::string& message)
+        run_state& run, node_id id, const std::exception_ptr& error, const std::string& message)
     {
-        std::unique_lock<std::mutex> lock(mutex_);
-        if (!run.inflight[id])
+        xgraph_node_state  event_state = xgraph_node_state::succeeded;
+        std::exception_ptr event_error;
         {
-            return;
-        }
-        run.inflight[id] = nullptr;
-
-        if (error)
-        {
-            run.results[id] = nullptr;
-            run.set_outcome(id, xgraph_node_state::failed, std::move(error), message);
-        }
-        else
-        {
-            run.emit(id, xgraph_node_state::succeeded);
-        }
-
-        std::size_t added = 0;
-        for (const node_id succ : run.g.successor_range(id))
-        {
-            if (run.scheduled[succ] && --run.remaining[succ] == 0)
+            std::unique_lock<std::mutex> lock(mutex_);
+            if (!run.inflight[id])
             {
-                push_ready(run, succ);
-                ++added;
+                return;
             }
-        }
-        if (++run.completed == run.total_to_run)
-        {
-            run.caller_cv.notify_one();
-            return;
-        }
-        run.caller_cv.notify_one();
-        if (added == 0)
-        {
-            return;
-        }
-        const int wanted = reserve_helpers(added);
-        if (wanted > 0)
-        {
+            run.inflight[id] = nullptr;
+            if (run.inflight_count > 0)
+            {
+                --run.inflight_count;
+            }
+
+            if (error)
+            {
+                run.results[id] = nullptr;
+                event_error     = error;
+                run.record_outcome(id, xgraph_node_state::failed, error, message);
+                event_state = xgraph_node_state::failed;
+            }
             lock.unlock();
-            start_helpers(wanted);
+            run.emit(id, event_state, event_error);
+            lock.lock();
+
+            for (const node_id deferred : run.deferred_async)
+            {
+                push_ready(run, deferred);
+            }
+            run.deferred_async.clear();
+
+            std::size_t added = 0;
+            for (const node_id succ : run.g.successor_range(id))
+            {
+                if (run.scheduled[succ] && --run.remaining[succ] == 0)
+                {
+                    push_ready(run, succ);
+                    ++added;
+                }
+            }
+            const bool last = ++run.completed == run.total_to_run;
+            if (last)
+            {
+                if (run.active == 0)
+                {
+                    run.caller_cv.notify_one();
+                }
+                return;
+            }
+            run.caller_cv.notify_one();
+            if (added == 0 && run.ready_heap.empty())
+            {
+                return;
+            }
+            const int wanted = reserve_helpers(added == 0 ? run.ready_heap.size() : added);
+            if (wanted > 0)
+            {
+                lock.unlock();
+                start_helpers(wanted);
+            }
         }
     }
 
     std::function<void(std::function<void()>)> submit_;
     int                                        max_helpers_ = 0;
+    std::shared_ptr<xgraph_concurrency_budget> budget_;
 
     std::mutex mutex_;
     // Runs that have ready nodes, and helpers submitted but not yet returned.
@@ -608,6 +798,7 @@ xgraph_executor::xgraph_executor(xgraph_executor_options options)
 {
     options_.number_of_threads = resolve_thread_count(options_.number_of_threads);
     scheduler_->max_helpers_   = options_.number_of_threads - 1;
+    scheduler_->budget_        = options_.concurrency_budget;
     if (options_.submit)
     {
         scheduler_->submit_ = options_.submit;
@@ -619,6 +810,7 @@ xgraph_executor::xgraph_executor(xgraph_executor_options options)
         scheduler_->submit_ = [pool = queue_.get()](std::function<void()> f)
         { pool->push(std::move(f)); };
     }
+    completions_ = std::make_unique<completion_pool>();
 }
 
 void xgraph_executor::run_state::arm_async(
@@ -638,10 +830,8 @@ void xgraph_executor::run_state::arm_async(
         std::string        message;
         try
         {
-            if (!done->ready())
-            {
-                done->wait();
-            }
+            // Always collect the outcome. ready() is true for failure too.
+            done->wait();
         }
         catch (const std::exception& e)
         {
@@ -653,7 +843,7 @@ void xgraph_executor::run_state::arm_async(
             error   = std::current_exception();
             message = "unknown exception waiting for node \"" + name + "\"";
         }
-        owner_life->complete_async(*this, id, std::move(error), message);
+        finish_device(id, std::move(error), std::move(message));
     };
 
     auto waiter = [done, finish, started]()
@@ -679,24 +869,63 @@ void xgraph_executor::run_state::arm_async(
     {
         const std::lock_guard<std::mutex> lock(owner->mutex_);
         inflight[id] = done;
+        progress[id] = async_progress{done, nullptr, {}, false, false, false};
+        ++inflight_count;
         pending_waits.push_back(pending_wait{started, waiter});
     }
     caller_cv.notify_one();
 
-    if (owner->submit_)
+    if (completions)
     {
         try
         {
-            owner->submit_(waiter);
+            completions->push(waiter);
         }
         catch (...)
         {
-            // The calling thread waits when the run has no other ready node.
-            // A no-op keeps this catch non-empty for the linter.
             int swallowed = 0;
             (void)swallowed;
         }
     }
+}
+
+void xgraph_executor::run_state::finish_launch(node_id id)
+{
+    {
+        const std::lock_guard<std::mutex> lock(owner->mutex_);
+        progress[id].launch_finished = true;
+    }
+    try_finalize_async(id);
+}
+
+void xgraph_executor::run_state::finish_device(
+    node_id id, std::exception_ptr error, std::string message)
+{
+    {
+        const std::lock_guard<std::mutex> lock(owner->mutex_);
+        progress[id].device_finished = true;
+        progress[id].error           = std::move(error);
+        progress[id].message         = std::move(message);
+    }
+    try_finalize_async(id);
+}
+
+void xgraph_executor::run_state::try_finalize_async(node_id id)
+{
+    std::exception_ptr error;
+    std::string        message;
+    {
+        const std::lock_guard<std::mutex> lock(owner->mutex_);
+        async_progress&                   slot = progress[id];
+        if (!slot.launch_finished || !slot.device_finished || slot.finalized)
+        {
+            return;
+        }
+        slot.finalized = true;
+        error          = slot.error;
+        message        = slot.message;
+    }
+    owner_life->complete_async(*this, id, error, message);
 }
 
 bool xgraph_executor::run_state::has_unstarted_waiter() const
@@ -738,8 +967,9 @@ xgraph_execution_status xgraph_executor::run(const xgraph_dependency_graph& g,
     {
         run.run_id = last_run_id.fetch_add(1, std::memory_order_relaxed) + 1;
     }
-    run.owner      = scheduler_.get();
-    run.owner_life = scheduler_;
+    run.owner       = scheduler_.get();
+    run.owner_life  = scheduler_;
+    run.completions = completions_.get();
     scheduler_->run_to_completion(run);
 
     for (node_id id = 0; id < g.node_count(); ++id)

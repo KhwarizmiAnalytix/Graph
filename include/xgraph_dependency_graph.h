@@ -37,6 +37,12 @@ public:
 
     std::size_t node_count() const { return nodes_.size(); }
 
+    /// Identity assigned at build time. Two graphs never share an id.
+    graph_id id() const { return id_; }
+
+    /// Handle for `id` on this graph. Does not check that `id` is in range.
+    node_handle handle(node_id id) const { return node_handle{id_, id}; }
+
     const node& node_at(node_id id) const { return nodes_[id]; }
 
     /// Whether the node is an input: it computes nothing, and xgraph_session
@@ -85,19 +91,21 @@ public:
 private:
     friend class xgraph_builder;
 
-    xgraph_dependency_graph(std::vector<node> nodes,
-        std::vector<node_id>                  topological_order,
-        std::vector<std::uint32_t>            succ_offsets,
-        std::vector<std::uint32_t>            succ,
-        std::vector<std::uint32_t>            dep_offsets,
-        std::vector<std::uint32_t>            dep,
-        std::vector<std::uint32_t>            priority)
-        : nodes_(std::move(nodes)), topological_order_(std::move(topological_order)),
+    xgraph_dependency_graph(graph_id id,
+        std::vector<node>            nodes,
+        std::vector<node_id>         topological_order,
+        std::vector<std::uint32_t>   succ_offsets,
+        std::vector<std::uint32_t>   succ,
+        std::vector<std::uint32_t>   dep_offsets,
+        std::vector<std::uint32_t>   dep,
+        std::vector<std::uint32_t>   priority)
+        : id_(id), nodes_(std::move(nodes)), topological_order_(std::move(topological_order)),
           succ_offsets_(std::move(succ_offsets)), succ_(std::move(succ)),
           dep_offsets_(std::move(dep_offsets)), dep_(std::move(dep)), priority_(std::move(priority))
     {
     }
 
+    graph_id             id_ = 0;
     std::vector<node>    nodes_;
     std::vector<node_id> topological_order_;
 

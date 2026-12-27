@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "common/xgraph_export.h"
@@ -32,14 +33,38 @@ namespace xgraph
  * with the run's identifier, so that a log can tell concurrent runs apart. A
  * node that is skipped or cancelled gets one event and never starts. It is
  * called on the thread running the node, from several threads at once, and
- * must not modify graph state. Whatever it throws is swallowed.
+ * must not modify graph state. Whatever it throws is swallowed. The hook runs
+ * outside the scheduler lock.
  *
  * submit: by default the other number_of_threads - 1 threads belong to the
  * executor. Set it to borrow another library's threads instead. It receives a
  * callable to run on another thread, now or later. A run finishes even if the
  * callable never runs, is run at once, or submit throws, because the calling
  * thread does the work.
+ *
+ * concurrency_budget: optional shared cap on helper threads across executors.
+ * Calling threads still participate, so a nested evaluation can always
+ * advance. Helpers take a slot from the budget before they start.
+ *
+ * max_inflight_async: how many async nodes may be launched and not yet
+ * finished. 0 means no limit. Extra async nodes wait until one finishes.
  */
+class xgraph_concurrency_budget
+{
+public:
+    XGRAPH_API explicit xgraph_concurrency_budget(int max_helpers);
+
+    XGRAPH_API bool try_acquire();
+    XGRAPH_API void release();
+
+    XGRAPH_API int max_helpers() const { return max_helpers_; }
+
+private:
+    int        max_helpers_ = 0;
+    int        used_        = 0;
+    std::mutex mutex_;
+};
+
 struct xgraph_executor_options
 {
     int number_of_threads = 0;
@@ -47,6 +72,10 @@ struct xgraph_executor_options
     std::function<void(const xgraph_node_event&)> on_node_event;
 
     std::function<void(std::function<void()>)> submit;
+
+    std::shared_ptr<xgraph_concurrency_budget> concurrency_budget;
+
+    int max_inflight_async = 0;
 };
 
 /// Options of xgraph_session::evaluate().
@@ -77,9 +106,10 @@ struct xgraph_evaluate_options
  * A node's work_ may throw. The executor fails that node instead of letting
  * the exception escape a thread, and skips every node that depends, directly
  * or transitively, on it -- see xgraph_execution_status. An async node is
- * finished only after its device_completion is complete; a failed wait skips
- * dependents the same way. After launch, the CPU worker is free to run other
- * ready nodes.
+ * finished only after its device_completion is complete and the launching
+ * worker has finished its bookkeeping; a failed wait skips dependents the
+ * same way. After launch, the CPU worker is free to run other ready nodes.
+ * Completion waiters do not occupy those CPU workers.
  *
  * Thread safety: sessions on one executor may be evaluated from several
  * threads at once, and from inside a node of another run on it. Node work and
@@ -120,6 +150,10 @@ private:
     // type stays in xgraph_executor.cpp, so that no consumer needs Parallel.
     struct worker_pool;
     std::unique_ptr<worker_pool> queue_;
+
+    // Runs completion waiters so helper threads stay free for CPU nodes.
+    struct completion_pool;
+    std::unique_ptr<completion_pool> completions_;
 };
 
 }  // namespace xgraph
