@@ -313,4 +313,70 @@ static void BM_Graph_Session_OneChangedInput(benchmark::State& state)
 }
 BENCHMARK(BM_Graph_Session_OneChangedInput);
 
+// A small portfolio: one changed quote rebuilds one curve and the instruments
+// that read it. Other curves and their instruments stay cached.
+static void BM_Graph_Portfolio_OneChangedQuote(benchmark::State& state)
+{
+    constexpr int curves      = 4;
+    constexpr int instruments = 8;
+
+    xgraph_builder       builder;
+    std::vector<node_id> quotes;
+    std::vector<node_id> curve_ids;
+    std::vector<node_id> sinks;
+    quotes.reserve(curves);
+    curve_ids.reserve(curves);
+    sinks.reserve(static_cast<std::size_t>(curves) * static_cast<std::size_t>(instruments));
+
+    for (int c = 0; c < curves; ++c)
+    {
+        quotes.push_back(builder.add_input("quote" + std::to_string(c)));
+        curve_ids.push_back(builder.add_node("curve" + std::to_string(c),
+            [](const std::vector<std::any>& in) -> std::any
+            { return std::any_cast<int>(in[0]) + 1; }));
+        builder.depends_on(curve_ids.back(), quotes.back());
+        for (int i = 0; i < instruments; ++i)
+        {
+            sinks.push_back(builder.add_node("px" + std::to_string(c) + "_" + std::to_string(i),
+                [](const std::vector<std::any>& in) -> std::any
+                { return std::any_cast<int>(in[0]) + 1; }));
+            builder.depends_on(sinks.back(), curve_ids.back());
+        }
+    }
+
+    std::shared_ptr<xgraph_dependency_graph> g;
+    if (!builder.build(g).ok())
+    {
+        state.SkipWithError("failed to build graph");
+        return;
+    }
+
+    xgraph_executor executor(xgraph_executor_options{4});
+    xgraph_session  session(g, executor);
+    for (const node_id quote : quotes)
+    {
+        session.set_input(quote, 1);
+    }
+    if (!session.evaluate(sinks).ok())
+    {
+        state.SkipWithError("first evaluate failed");
+        return;
+    }
+
+    for (auto _ : state)
+    {
+        session.set_input(quotes[0], 2);
+        if (!session.evaluate(sinks).ok())
+        {
+            state.SkipWithError("evaluate failed");
+            break;
+        }
+        benchmark::ClobberMemory();
+    }
+    state.SetItemsProcessed(state.iterations());
+    state.counters["nodes_total"]      = static_cast<double>(curves + curves * instruments);
+    state.counters["nodes_recomputed"] = static_cast<double>(1 + instruments);
+}
+BENCHMARK(BM_Graph_Portfolio_OneChangedQuote);
+
 }  // namespace xgraph

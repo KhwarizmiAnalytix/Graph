@@ -48,6 +48,8 @@ namespace xgraph
  *
  * max_inflight_async: how many async nodes may be launched and not yet
  * finished. 0 means no limit. Extra async nodes wait until one finishes.
+ * The slot is reserved before the node launches, so concurrent workers
+ * cannot overshoot the limit.
  */
 class xgraph_concurrency_budget
 {
@@ -125,7 +127,8 @@ public:
 private:
     friend class xgraph_session;
 
-    // Per-run state, owned by the thread that evaluates.
+    // Per-run state, kept alive by shared_ptr so a completion callback cannot
+    // outlive it.
     struct run_state;
 
     // The list of runs with ready nodes, shared by all threads.

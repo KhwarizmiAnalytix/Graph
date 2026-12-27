@@ -33,9 +33,10 @@ A `recipe` may set `async_work_` instead of `work_`. Setting both is rejected.
 ## Executor options
 
 - `concurrency_budget` shares a helper-thread cap across executors. Calling
-  threads still participate.
+  threads still participate. The budget is not a cap on every thread that
+  runs a node.
 - `max_inflight_async` bounds launched async nodes that have not finished.
-  `0` means no limit.
+  `0` means no limit. The slot is reserved before launch.
 
 Completion waiters run on a waiter thread, not on the CPU helper pool.
 

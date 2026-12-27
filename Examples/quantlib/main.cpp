@@ -32,16 +32,16 @@ int main()
                 Settings::instance().evaluationDate()  = today;
                 const DayCounter           day_counter = Actual365Fixed();
                 const auto                 calendar    = TARGET();
-                Handle<Quote>              spot_quote(std::make_shared<SimpleQuote>(spot));
+                Handle<Quote>              spot_quote(ext::make_shared<SimpleQuote>(spot));
                 Handle<YieldTermStructure> rate(
-                    std::make_shared<FlatForward>(today, 0.01, day_counter));
+                    ext::make_shared<FlatForward>(today, 0.01, day_counter));
                 Handle<BlackVolTermStructure> vol(
-                    std::make_shared<BlackConstantVol>(today, calendar, 0.20, day_counter));
-                const auto process  = std::make_shared<BlackScholesProcess>(spot_quote, rate, vol);
-                const auto payoff   = std::make_shared<PlainVanillaPayoff>(Option::Call, 100.0);
-                const auto exercise = std::make_shared<EuropeanExercise>(today + Period(1, Years));
+                    ext::make_shared<BlackConstantVol>(today, calendar, 0.20, day_counter));
+                const auto process = ext::make_shared<BlackScholesProcess>(spot_quote, rate, vol);
+                const auto payoff = ext::make_shared<PlainVanillaPayoff>(Option::Call, 100.0);
+                const auto exercise = ext::make_shared<EuropeanExercise>(today + Period(1, Years));
                 VanillaOption option(payoff, exercise);
-                option.setPricingEngine(std::make_shared<AnalyticEuropeanEngine>(process));
+                option.setPricingEngine(ext::make_shared<AnalyticEuropeanEngine>(process));
                 return option.NPV();
             });
         builder.depends_on(price_id, spot_id);

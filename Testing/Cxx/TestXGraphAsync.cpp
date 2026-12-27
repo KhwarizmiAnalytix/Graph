@@ -563,6 +563,191 @@ TEST(XGraphAsync, inflight_limit_still_computes_every_async_node)
     EXPECT_EQ(std::any_cast<int>(*session.result(b)), 2);
 }
 
+TEST(XGraphAsync, inflight_limit_caps_concurrent_launches)
+{
+    constexpr int                                 count = 8;
+    std::vector<std::shared_ptr<fake_completion>> dones;
+    std::vector<node_id>                          ids;
+    dones.reserve(count);
+    for (int i = 0; i < count; ++i)
+    {
+        dones.push_back(std::make_shared<fake_completion>());
+    }
+
+    std::atomic<int> launched{0};
+    std::mutex       launched_mutex;
+    std::vector<int> launched_ids;
+
+    xgraph_builder builder;
+    ids.reserve(count);
+    for (int i = 0; i < count; ++i)
+    {
+        ids.push_back(builder.add_async_node("async" + std::to_string(i),
+            [&, i](const node_inputs&) -> async_result
+            {
+                {
+                    const std::lock_guard<std::mutex> lock(launched_mutex);
+                    launched_ids.push_back(i);
+                }
+                launched.fetch_add(1, std::memory_order_acq_rel);
+                return {i, dones[static_cast<std::size_t>(i)]};
+            }));
+    }
+
+    const auto              graph = built(builder);
+    xgraph_executor_options options;
+    options.number_of_threads  = 4;
+    options.max_inflight_async = 1;
+    xgraph_executor executor(options);
+    xgraph_session  session(graph, executor);
+    auto            future = std::async(std::launch::async, [&] { return session.evaluate(ids); });
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    for (int expected = 1; expected <= count; ++expected)
+    {
+        while (launched.load(std::memory_order_acquire) < expected &&
+               std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        ASSERT_GE(launched.load(), expected);
+        // Give other workers time to overshoot if the slot was not reserved.
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        EXPECT_EQ(launched.load(), expected);
+
+        int launched_id = -1;
+        {
+            const std::lock_guard<std::mutex> lock(launched_mutex);
+            ASSERT_FALSE(launched_ids.empty());
+            launched_id = launched_ids.front();
+            launched_ids.erase(launched_ids.begin());
+        }
+        dones[static_cast<std::size_t>(launched_id)]->complete();
+    }
+    ASSERT_TRUE(future.get().ok());
+    EXPECT_EQ(launched.load(), count);
+    for (int i = 0; i < count; ++i)
+    {
+        EXPECT_EQ(std::any_cast<int>(*session.result(ids[static_cast<std::size_t>(i)])), i);
+    }
+}
+
+TEST(XGraphAsync, throwing_async_launch_releases_the_inflight_slot)
+{
+    auto           done = std::make_shared<fake_completion>();
+    xgraph_builder builder;
+    const node_id  bad  = builder.add_async_node("bad",
+        [](const node_inputs&) -> async_result { throw std::runtime_error("launch failed"); });
+    const node_id  good = builder.add_async_node(
+        "good", [done](const node_inputs&) -> async_result { return {7, done}; });
+
+    const auto              graph = built(builder);
+    xgraph_executor_options options;
+    options.number_of_threads  = 2;
+    options.max_inflight_async = 1;
+    xgraph_executor executor(options);
+    xgraph_session  session(graph, executor);
+    auto future = std::async(std::launch::async, [&] { return session.evaluate({bad, good}); });
+
+    done->complete();
+    const xgraph_execution_status status = future.get();
+    ASSERT_FALSE(status.ok());
+    EXPECT_EQ(status.failed_node(), bad);
+    EXPECT_EQ(std::any_cast<int>(*session.result(good)), 7);
+}
+
+TEST(XGraphAsync, immediate_async_completion_releases_the_inflight_slot)
+{
+    xgraph_builder builder;
+    const node_id  first = builder.add_async_node(
+        "first", [](const node_inputs&) -> async_result { return {1, nullptr}; });
+    const node_id second = builder.add_async_node(
+        "second", [](const node_inputs&) -> async_result { return {2, nullptr}; });
+
+    const auto              graph = built(builder);
+    xgraph_executor_options options;
+    options.number_of_threads  = 2;
+    options.max_inflight_async = 1;
+    xgraph_executor executor(options);
+    xgraph_session  session(graph, executor);
+    ASSERT_TRUE(session.evaluate({first, second}).ok());
+    EXPECT_EQ(std::any_cast<int>(*session.result(first)), 1);
+    EXPECT_EQ(std::any_cast<int>(*session.result(second)), 2);
+}
+
+TEST(XGraphAsync, late_completion_callback_after_evaluate_is_safe)
+{
+    class stored_callback : public device_completion
+    {
+    public:
+        bool ready() const override { return ready_.load(std::memory_order_acquire); }
+
+        void wait() override
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            cv_.wait(lock, [this] { return ready(); });
+        }
+
+        void on_complete(std::function<void()> cb) override
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            callback_   = std::move(cb);
+            registered_ = true;
+            cv_.notify_all();
+        }
+
+        void wait_until_registered()
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            cv_.wait(lock, [this] { return registered_; });
+        }
+
+        void complete()
+        {
+            ready_.store(true, std::memory_order_release);
+            cv_.notify_all();
+        }
+
+        void invoke_stored()
+        {
+            std::function<void()> cb;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                cb = callback_;
+            }
+            if (cb)
+            {
+                cb();
+            }
+        }
+
+    private:
+        mutable std::mutex      mutex_;
+        std::condition_variable cv_;
+        std::function<void()>   callback_;
+        std::atomic<bool>       ready_{false};
+        bool                    registered_ = false;
+    };
+
+    auto           done = std::make_shared<stored_callback>();
+    xgraph_builder builder;
+    const node_id  gpu = builder.add_async_node(
+        "gpu", [done](const node_inputs&) -> async_result { return {3, done}; });
+
+    const auto      graph = built(builder);
+    xgraph_executor executor(xgraph_executor_options{/*number_of_threads=*/2});
+    xgraph_session  session(graph, executor);
+    auto future = std::async(std::launch::async, [&] { return session.evaluate({gpu}); });
+
+    done->wait_until_registered();
+    done->complete();
+    done->invoke_stored();
+    ASSERT_TRUE(future.get().ok());
+    EXPECT_EQ(std::any_cast<int>(*session.result(gpu)), 3);
+
+    done->invoke_stored();
+}
+
 TEST(XGraphAsync, default_wait_completion_still_unblocks)
 {
     class wait_only : public device_completion

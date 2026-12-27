@@ -504,6 +504,8 @@ TEST(XGraphExecutor, non_standard_exception_fails_the_node_by_name)
     EXPECT_NE(status.message().find("\"calibration\""), std::string::npos) << status.message();
 }
 
+// The budget caps helper threads only. Each evaluate() caller still runs
+// nodes, so two callers can make progress while they share one helper slot.
 TEST(XGraphExecutor, shared_concurrency_budget_still_completes)
 {
     auto budget = std::make_shared<xgraph_concurrency_budget>(1);

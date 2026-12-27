@@ -148,9 +148,10 @@ template <class Call> void run_hook_safely(const Call& call)
 
 }  // namespace
 
-// Per-run state, owned by the thread that started the run. Other threads touch
-// it only while one of its nodes is unfinished.
-struct xgraph_executor::run_state
+// Per-run state. Held by shared_ptr for the run and for any completion
+// callback that outlives evaluate(). Other threads touch it only while one of
+// its nodes is unfinished.
+struct xgraph_executor::run_state : std::enable_shared_from_this<xgraph_executor::run_state>
 {
     struct ready_item
     {
@@ -592,11 +593,18 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
         ++run.active;
         for (;;)
         {
-            if (run.async_launch_blocked(id))
+            const bool launches_async = static_cast<bool>(run.g.node_at(id).async_work_);
+            if (launches_async)
             {
-                run.deferred_async.push_back(id);
-                leave_work(run, is_caller);
-                return;
+                if (run.async_launch_blocked(id))
+                {
+                    run.deferred_async.push_back(id);
+                    leave_work(run, is_caller);
+                    return;
+                }
+                // Reserve before launch so another worker cannot observe a
+                // free slot and overshoot max_inflight_async.
+                ++run.inflight_count;
             }
             lock.unlock();
             const bool finished = run.execute_node(id);
@@ -607,6 +615,33 @@ struct xgraph_executor::scheduler : std::enable_shared_from_this<xgraph_executor
                 // will release successors after launch bookkeeping is done.
                 leave_work(run, is_caller);
                 return;
+            }
+            if (launches_async)
+            {
+                // Immediate completion, skip, cancel or a thrown launch never
+                // reached arm_async(), so release the reservation here.
+                if (run.inflight_count > 0)
+                {
+                    --run.inflight_count;
+                }
+                std::size_t deferred_added = 0;
+                for (const node_id deferred : run.deferred_async)
+                {
+                    push_ready(run, deferred);
+                    ++deferred_added;
+                }
+                run.deferred_async.clear();
+                if (deferred_added > 0)
+                {
+                    run.caller_cv.notify_one();
+                    const int deferred_helpers = reserve_helpers(deferred_added);
+                    if (deferred_helpers > 0)
+                    {
+                        lock.unlock();
+                        start_helpers(deferred_helpers);
+                        lock.lock();
+                    }
+                }
             }
 
             std::size_t added = 0;
@@ -820,7 +855,7 @@ void xgraph_executor::run_state::arm_async(
     auto        started = std::make_shared<std::atomic<bool>>(false);
     auto        claimed = std::make_shared<std::atomic<bool>>(false);
 
-    auto finish = [this, id, done, claimed, name = node.name_]()
+    auto finish = [self = shared_from_this(), id, done, claimed, name = node.name_]()
     {
         if (claimed->exchange(true, std::memory_order_acq_rel))
         {
@@ -843,7 +878,7 @@ void xgraph_executor::run_state::arm_async(
             error   = std::current_exception();
             message = "unknown exception waiting for node \"" + name + "\"";
         }
-        finish_device(id, std::move(error), std::move(message));
+        self->finish_device(id, std::move(error), std::move(message));
     };
 
     auto waiter = [done, finish, started]()
@@ -870,7 +905,6 @@ void xgraph_executor::run_state::arm_async(
         const std::lock_guard<std::mutex> lock(owner->mutex_);
         inflight[id] = done;
         progress[id] = async_progress{done, nullptr, {}, false, false, false};
-        ++inflight_count;
         pending_waits.push_back(pending_wait{started, waiter});
     }
     caller_cv.notify_one();
@@ -962,24 +996,24 @@ xgraph_execution_status xgraph_executor::run(const xgraph_dependency_graph& g,
 {
     static std::atomic<std::uint64_t> last_run_id{0};
 
-    run_state run(g, missing, values, targets, options, options_);
-    if (run.run_id == 0)
+    auto run = std::make_shared<run_state>(g, missing, values, targets, options, options_);
+    if (run->run_id == 0)
     {
-        run.run_id = last_run_id.fetch_add(1, std::memory_order_relaxed) + 1;
+        run->run_id = last_run_id.fetch_add(1, std::memory_order_relaxed) + 1;
     }
-    run.owner       = scheduler_.get();
-    run.owner_life  = scheduler_;
-    run.completions = completions_.get();
-    scheduler_->run_to_completion(run);
+    run->owner       = scheduler_.get();
+    run->owner_life  = scheduler_;
+    run->completions = completions_.get();
+    scheduler_->run_to_completion(*run);
 
     for (node_id id = 0; id < g.node_count(); ++id)
     {
-        if (missing[id] && run.state[id] == 0)
+        if (missing[id] && run->state[id] == 0)
         {
-            values[id] = std::move(run.results[id]);
+            values[id] = std::move(run->results[id]);
         }
     }
-    return run.status();
+    return run->status();
 }
 
 }  // namespace xgraph

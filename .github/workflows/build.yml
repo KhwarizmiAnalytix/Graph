@@ -91,6 +91,17 @@ jobs:
         run: |
           python -m pip install lint-tool lintrunner==0.12.7
 
+      - name: Install compile and QuantLib tools
+        run: |
+          grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
+          sudo apt-get update && sudo apt-get install -y ninja-build clang-tidy libquantlib0-dev
+
+      - name: Configure compile commands for clang-tidy
+        run: >
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build --generator Ninja
+          --benchmark=on
+          --examples=on
+
       - name: Run lintrunner
         run: |
           lintrunner --version

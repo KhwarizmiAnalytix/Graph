@@ -70,9 +70,9 @@ class [[nodiscard]] xgraph_status
 public:
     static xgraph_status success() { return xgraph_status(xgraph_build_status_code::ok, {}); }
 
-    static xgraph_status failure(xgraph_build_status_code code, std::string message)
+    static xgraph_status failure(xgraph_build_status_code code, const std::string& message)
     {
-        return xgraph_status(code, std::move(message));
+        return xgraph_status(code, message);
     }
 
     bool                     ok() const { return code_ == xgraph_build_status_code::ok; }
@@ -160,23 +160,22 @@ public:
         return xgraph_execution_status(xgraph_execution_status_code::ok, 0, {});
     }
 
-    static xgraph_execution_status failure(node_id failed_node, std::string message)
+    static xgraph_execution_status failure(node_id failed_node, const std::string& message)
     {
         return xgraph_execution_status(
-            xgraph_execution_status_code::node_failed, failed_node, std::move(message));
+            xgraph_execution_status_code::node_failed, failed_node, message);
     }
 
-    static xgraph_execution_status cancelled(std::string message)
+    static xgraph_execution_status cancelled(const std::string& message)
     {
-        return xgraph_execution_status(
-            xgraph_execution_status_code::cancelled, 0, std::move(message));
+        return xgraph_execution_status(xgraph_execution_status_code::cancelled, 0, message);
     }
 
     /// A requested node is outside the graph, so nothing ran.
-    static xgraph_execution_status invalid_target(node_id target, std::string message)
+    static xgraph_execution_status invalid_target(node_id target, const std::string& message)
     {
         return xgraph_execution_status(
-            xgraph_execution_status_code::invalid_target, target, std::move(message));
+            xgraph_execution_status_code::invalid_target, target, message);
     }
 
     xgraph_execution_status&& with_outcomes(std::vector<xgraph_node_outcome> outcomes) &&

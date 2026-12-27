@@ -2,6 +2,7 @@
 /CMakeUserPresets.json
 .DS_Store
 .dmypy.json
+__pycache__/
 
 # Bazel
 bazel-*

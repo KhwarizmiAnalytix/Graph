@@ -226,10 +226,11 @@ options.submit = [&](std::function<void()> f) { arena.enqueue(std::move(f)); };
 A run finishes even if `submit` never runs what it is given.
 
 `concurrency_budget` shares a helper-thread cap across executors. Calling
-threads still participate, so a nested evaluation can always advance.
+threads still participate, so a nested evaluation can always advance. The
+budget is not a cap on every thread that runs a node.
 `max_inflight_async` bounds launched async nodes that have not finished;
-`0` means no limit. Completion waiters run on a waiter thread, not on the
-CPU helper pool.
+`0` means no limit. The slot is reserved before launch. Completion waiters
+run on a waiter thread, not on the CPU helper pool.
 
 A node waits only for its inputs. Each run starts with the nodes that have none,
 and a finished node releases those that waited for it. An async node is finished
