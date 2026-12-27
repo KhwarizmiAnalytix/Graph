@@ -69,9 +69,10 @@ jobs:
           cd build
           python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir .
 
-  # GitHub Free, Pro, and Team allow five concurrent macOS jobs. A push starts
-  # this workflow and toolchains.yml together, so Mac jobs stay in separate
-  # capped groups instead of queueing past that limit and being cancelled.
+  # Hosted Mac jobs are cancelled if they wait about 15 minutes without a
+  # runner. Keep Mac work on macos-15 and start the next Mac job only after
+  # the previous one finishes, so later jobs are not left waiting in that
+  # acquisition window.
   build-macos:
     name: build (macos-15, clang)
     runs-on: macos-15
@@ -236,9 +237,10 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
   coverage-macos:
-    name: Coverage / macos-latest
+    name: Coverage / macos-15
     needs: [build-macos]
-    runs-on: macos-latest
+    if: always()
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -281,7 +283,7 @@ jobs:
       - name: Upload HTML report
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-html-macos-latest
+          name: coverage-html-macos-15
           path: build/coverage_report/html
 
   # ---------------------------------------------------------------------------
@@ -374,25 +376,11 @@ jobs:
         run: python3 -c "import shutil, subprocess; shutil.which('sccache') and subprocess.run(['sccache', '--stop-server'], check=False)"
 
   cache-icecc-macos:
-    name: Cache & Icecc / ${{ matrix.name }}
-    needs: [build-macos]
-    runs-on: macos-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - name: macos-ccache
-            cmake_flags: --cache=ON --cache-backend=ccache
-          - name: macos-sccache
-            cmake_flags: --cache=ON --cache-backend=sccache
-            sccache: true
-          - name: macos-icecc
-            cmake_flags: --icecc=ON
-          - name: macos-buildcache
-            cmake_flags: --cache=ON --cache-backend=buildcache
-            use_buildcache: true
+    name: Cache & Icecc / macos
+    needs: [coverage-macos]
+    if: always()
+    runs-on: macos-15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -402,31 +390,43 @@ jobs:
         run: brew install cmake ninja ccache icecream
 
       - name: Set up sccache
-        if: matrix.sccache
         uses: mozilla-actions/sccache-action@v0.0.9
         with:
           version: v0.12.0
 
       - name: Set BuildCache directory
-        if: matrix.use_buildcache
         shell: bash
         run: echo "BUILDCACHE_DIR=$RUNNER_TEMP/buildcache-data" >> "$GITHUB_ENV"
 
       - name: Install BuildCache
-        if: matrix.use_buildcache
         shell: bash
         run: python3 .github/scripts/install_buildcache.py --prefix "$RUNNER_TEMP/buildcache-tool"
 
-      - name: Configure
-        run: python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build --generator Ninja --build-type=Release ${{ matrix.cmake_flags }}
+      - name: ccache
+        run: |
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build-ccache --generator Ninja --build-type=Release --cache=ON --cache-backend=ccache
+          python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build-ccache --build-type Release
+          python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build-ccache
 
-      - name: Build
-        run: python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build --build-type Release
+      - name: sccache
+        run: |
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build-sccache --generator Ninja --build-type=Release --cache=ON --cache-backend=sccache
+          python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build-sccache --build-type Release
+          python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build-sccache
 
-      - name: Run tests
-        run: python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build
+      - name: icecc
+        run: |
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build-icecc --generator Ninja --build-type=Release --icecc=ON
+          python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build-icecc --build-type Release
+          python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build-icecc
+
+      - name: buildcache
+        run: |
+          python3 "${{ github.workspace }}/Scripts/setup.py" config --compiler=default --source-dir . --build-dir build-buildcache --generator Ninja --build-type=Release --cache=ON --cache-backend=buildcache
+          python3 "${{ github.workspace }}/Scripts/setup.py" build --build-dir build-buildcache --build-type Release
+          python3 "${{ github.workspace }}/Scripts/setup.py" test --build-dir . --build-dir build-buildcache
 
       - name: Stop the job-local cache server
-        if: always() && matrix.sccache
+        if: always()
         shell: bash
         run: python3 -c "import shutil, subprocess; shutil.which('sccache') and subprocess.run(['sccache', '--stop-server'], check=False)"
