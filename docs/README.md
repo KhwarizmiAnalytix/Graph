@@ -326,7 +326,7 @@ python3 Examples/viewer/serve.py --binary build/bin/xgraph_viewer
 
 The page can switch among the sample graphs, set inputs, evaluate and replay a
 run. Click a node to see its dependencies, successors, priority, value and
-timings.
+timings. Closing the page stops the local server and returns the command.
 
 Any program can dump the same JSON for the viewer:
 

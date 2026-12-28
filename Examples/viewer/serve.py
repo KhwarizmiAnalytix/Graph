@@ -19,6 +19,9 @@ from urllib.parse import urlparse
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "web"
 ROOT = HERE.parents[1]
+WATCH_PATH = "/api/watch"
+WATCH_KEEPALIVE_SECONDS = 1.0
+WATCH_CLOSE_GRACE_SECONDS = 2.0
 
 
 def find_binary(explicit: Optional[str]) -> Optional[Path]:
@@ -78,11 +81,75 @@ class ViewerProcess:
         return parsed
 
 
+class ViewerLifecycle:
+    """Stop the HTTP server after the last viewer page disconnects."""
+
+    def __init__(self, server: ThreadingHTTPServer) -> None:
+        self._server = server
+        self._lock = threading.Lock()
+        self._clients = 0
+        self._seen_client = False
+        self._timer: Optional[threading.Timer] = None
+        self._stop = threading.Event()
+
+    @property
+    def stopped(self) -> threading.Event:
+        return self._stop
+
+    def connected(self) -> None:
+        with self._lock:
+            self._clients += 1
+            self._seen_client = True
+            self._cancel_timer()
+
+    def disconnected(self) -> None:
+        with self._lock:
+            self._clients = max(0, self._clients - 1)
+            if self._clients == 0 and self._seen_client and not self._stop.is_set():
+                self._cancel_timer()
+                self._timer = threading.Timer(
+                    WATCH_CLOSE_GRACE_SECONDS, self._shutdown_if_idle
+                )
+                self._timer.daemon = True
+                self._timer.start()
+
+    def cancel(self) -> None:
+        self._stop.set()
+        with self._lock:
+            self._cancel_timer()
+
+    def _cancel_timer(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _shutdown_if_idle(self) -> None:
+        with self._lock:
+            if self._clients != 0 or self._stop.is_set():
+                return
+            self._timer = None
+        print("viewer closed", flush=True)
+        self._server.shutdown()
+
+
+class ViewerHTTPServer(ThreadingHTTPServer):
+    """HTTP server that treats a closed viewer page as a normal disconnect."""
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        error = sys.exc_info()[1]
+        if isinstance(
+            error, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+        ):
+            return
+        super().handle_error(request, client_address)
+
+
 class ViewerHandler(SimpleHTTPRequestHandler):
     """Static GUI plus a small JSON API."""
 
     viewer: Optional[ViewerProcess] = None
     static_trace: Optional[dict[str, Any]] = None
+    lifecycle: Optional[ViewerLifecycle] = None
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(WEB), **kwargs)
@@ -94,6 +161,9 @@ class ViewerHandler(SimpleHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/hello":
             self._send_json(self._hello())
+            return
+        if path == WATCH_PATH:
+            self._watch()
             return
         super().do_GET()
 
@@ -134,6 +204,27 @@ class ViewerHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _watch(self) -> None:
+        lifecycle = self.lifecycle
+        if lifecycle is None:
+            self.send_error(503, "viewer lifecycle is not running")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        self.close_connection = True
+        lifecycle.connected()
+        try:
+            while not lifecycle.stopped.wait(WATCH_KEEPALIVE_SECONDS):
+                self.wfile.write(b": keepalive\n\n")
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
+        finally:
+            lifecycle.disconnected()
+
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -162,9 +253,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         viewer = ViewerProcess(binary)
         ViewerHandler.viewer = viewer
 
-    server = ThreadingHTTPServer((args.host, args.port), ViewerHandler)
+    server = ViewerHTTPServer((args.host, args.port), ViewerHandler)
+    lifecycle = ViewerLifecycle(server)
+    ViewerHandler.lifecycle = lifecycle
     url = f"http://{args.host}:{args.port}/"
-    print(f"XGraph viewer at {url}")
+    print(f"XGraph viewer at {url}", flush=True)
     if not args.no_browser:
         webbrowser.open(url)
     try:
@@ -172,9 +265,11 @@ def main(argv: Optional[list[str]] = None) -> int:
     except KeyboardInterrupt:
         print("\nstopping viewer")
     finally:
+        lifecycle.cancel()
         server.server_close()
         if viewer is not None:
             viewer.close()
+        ViewerHandler.lifecycle = None
     return 0
 
 

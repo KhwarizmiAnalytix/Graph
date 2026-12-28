@@ -423,4 +423,14 @@ function showError(error) {
   els.runStatus.textContent = error.message;
 }
 
+function watchServer() {
+  const source = new EventSource("/api/watch");
+  source.addEventListener("error", () => {
+    if (source.readyState === EventSource.CLOSED) {
+      els.runStatus.textContent = "Viewer server stopped";
+    }
+  });
+}
+
+watchServer();
 boot();
