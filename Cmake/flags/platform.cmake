@@ -308,23 +308,20 @@ if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   endif()
 endif()
 
-if(APPLE)
+# By default macOS links the system libc++. A second C++ runtime, such as
+# Homebrew's, gives a shared XGraph and its consumer different type information,
+# so exceptions thrown in a node can no longer be caught by type. Set
+# PROJECT_LLVM_INSTALL_PREFIX to link another LLVM runtime on purpose.
+if(APPLE AND DEFINED PROJECT_LLVM_INSTALL_PREFIX
+   AND PROJECT_LLVM_INSTALL_PREFIX
+)
   message(STATUS "Applying macOS LLVM linker options")
 
-  if(DEFINED PROJECT_LLVM_INSTALL_PREFIX AND PROJECT_LLVM_INSTALL_PREFIX)
-    set(_xsigma_llvm_prefix "${PROJECT_LLVM_INSTALL_PREFIX}")
-  elseif(EXISTS "/opt/homebrew/opt/llvm/lib")
-    set(_xsigma_llvm_prefix "/opt/homebrew/opt/llvm")
-  elseif(EXISTS "/usr/local/opt/llvm/lib")
-    set(_xsigma_llvm_prefix "/usr/local/opt/llvm")
-  else()
-    set(_xsigma_llvm_prefix "/opt/homebrew/opt/llvm")
-  endif()
-
   set(LLVM_LINK_FLAGS
-      -L${_xsigma_llvm_prefix}/lib/c++ -L${_xsigma_llvm_prefix}/lib
-      -Wl,-rpath,${_xsigma_llvm_prefix}/lib/c++
-      -Wl,-rpath,${_xsigma_llvm_prefix}/lib
+      -L${PROJECT_LLVM_INSTALL_PREFIX}/lib/c++
+      -L${PROJECT_LLVM_INSTALL_PREFIX}/lib
+      -Wl,-rpath,${PROJECT_LLVM_INSTALL_PREFIX}/lib/c++
+      -Wl,-rpath,${PROJECT_LLVM_INSTALL_PREFIX}/lib
   )
 
   # Add each flag only if not already included
